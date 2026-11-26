@@ -24,6 +24,7 @@ import { Language } from '../types';
 import { kidsLearningModules, KidLearningModule, KidBadge } from '../data/kids-quiz-modules';
 import { kidSoundManager } from '../lib/audio-effects';
 import QuizConfetti from './QuizConfetti';
+import { recordQuizAttempt } from '../lib/quiz-stats-storage';
 
 interface KidsQuizSystemProps {
   lang: Language;
@@ -177,6 +178,16 @@ export default function KidsQuizSystem({ lang }: KidsQuizSystemProps) {
 
     const isSuccess = ratio >= 0.5; // Success threshold (at least half)
     const isNewBadge = isSuccess && !progress.unlockedBadges.includes(activeModule.badge.id);
+
+    // Record attempt for the Quiz Statistics dashboard
+    recordQuizAttempt({
+      quizId: activeModule.id,
+      quizTitle: activeModule.title,
+      category: 'kids',
+      mode: 'kids',
+      correctAnswers: finalScore,
+      totalQuestions: total,
+    });
 
     // Update progress state
     setProgress(prev => {

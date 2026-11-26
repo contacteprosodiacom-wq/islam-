@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createSasPayRouter } from './server/saspay-routes.ts';
 import { handleSasPayWebhook } from './server/saspay-webhook.ts';
+import { createPushRouter } from './server/push-routes.ts';
+import { startPrayerPushScheduler } from './server/fcm-service.ts';
+import { createQuranLexiconRouter } from './server/quran-lexicon-routes.ts';
 
 async function startServer() {
   const app = express();
@@ -29,6 +32,13 @@ async function startServer() {
 
   // SasPay server-side API routes
   app.use('/api/saspay', createSasPayRouter());
+
+  // Firebase Cloud Messaging (FCM) push notifications & real-time prayer reminder scheduler
+  app.use('/api/push', createPushRouter());
+  startPrayerPushScheduler();
+
+  // Interactive Quranic Arabic word lexicon route (server-side Gemini API)
+  app.use('/api/quran', createQuranLexiconRouter());
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');

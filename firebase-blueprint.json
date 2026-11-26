@@ -143,6 +143,102 @@
         "articleReads": { "type": "number", "description": "Blog and tafsir articles read" }
       },
       "required": ["date", "visits", "pageViews"]
+    },
+    "push_subscription": {
+      "title": "PushSubscription",
+      "description": "Firebase Cloud Messaging device subscription and prayer reminder preferences",
+      "type": "object",
+      "properties": {
+        "subscriptionId": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$", "description": "Unique subscription identifier" },
+        "deviceKey": { "type": "string", "minLength": 16, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$", "description": "Device ownership key" },
+        "userId": { "type": "string", "maxLength": 128, "description": "Optional authenticated Firebase UID" },
+        "fcmToken": { "type": "string", "maxLength": 512, "description": "Firebase Cloud Messaging registration token" },
+        "enabled": { "type": "boolean", "description": "Whether prayer reminders are active" },
+        "selectedCity": { "type": "string", "enum": ["mecca", "paris", "brussels", "london", "casablanca", "dakar", "montreal"], "maxLength": 32, "description": "Selected city identifier" },
+        "calcMethod": { "type": "string", "enum": ["uoif", "mwl", "egypt"], "maxLength": 16, "description": "Prayer calculation method" },
+        "lang": { "type": "string", "enum": ["fr", "en", "ar"], "maxLength": 8, "description": "Preferred notification language" },
+        "advanceMinutes": { "type": "number", "description": "Minutes before prayer time to notify (0-60)" },
+        "soundEnabled": { "type": "boolean", "description": "Whether chime sound is active" },
+        "timezoneOffsetMinutes": { "type": "number", "description": "Browser UTC offset in minutes" },
+        "platform": { "type": "string", "maxLength": 32, "description": "Client platform label" },
+        "prayers": { "type": "object", "description": "Enabled flags per prayer (fajr, chourouk, dhouhr, asr, maghrib, isha)" },
+        "createdAt": { "type": "string", "description": "Firestore server creation timestamp" },
+        "updatedAt": { "type": "string", "description": "Firestore server update timestamp" }
+      },
+      "required": [
+        "subscriptionId",
+        "deviceKey",
+        "enabled",
+        "selectedCity",
+        "calcMethod",
+        "lang",
+        "advanceMinutes",
+        "soundEnabled",
+        "prayers",
+        "timezoneOffsetMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "quiz_challenge": {
+      "title": "QuizChallenge",
+      "description": "Real-time friendly quiz challenge room created by a host to invite friends to compete on the same quiz",
+      "type": "object",
+      "properties": {
+        "challengeId": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$", "description": "Short shareable room invite code" },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$", "description": "Identifier of the quiz being played" },
+        "quizTitleFr": { "type": "string", "minLength": 1, "maxLength": 140, "description": "French quiz title snapshot" },
+        "quizTitleEn": { "type": "string", "minLength": 1, "maxLength": 140, "description": "English quiz title snapshot" },
+        "quizTitleAr": { "type": "string", "minLength": 1, "maxLength": 140, "description": "Arabic quiz title snapshot" },
+        "totalQuestions": { "type": "number", "description": "Total number of questions in the selected quiz (1-50)" },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$", "description": "Firebase UID of the challenge host" },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Public nickname of the host" },
+        "status": { "type": "string", "enum": ["waiting", "active", "finished"], "description": "Lifecycle status of the challenge room" },
+        "createdAt": { "type": "string", "description": "Firestore server creation timestamp" },
+        "updatedAt": { "type": "string", "description": "Firestore server update timestamp" }
+      },
+      "required": [
+        "challengeId",
+        "quizId",
+        "quizTitleFr",
+        "quizTitleEn",
+        "quizTitleAr",
+        "totalQuestions",
+        "hostUid",
+        "hostName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "quiz_challenge_participant": {
+      "title": "QuizChallengeParticipant",
+      "description": "Live score and progress record for a participant in a friendly quiz challenge room",
+      "type": "object",
+      "properties": {
+        "participantId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$", "description": "Firebase UID of the participant" },
+        "challengeId": { "type": "string", "minLength": 6, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$", "description": "Parent challenge room invite code" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Public participant nickname" },
+        "score": { "type": "number", "description": "Number of correct answers so far" },
+        "answeredCount": { "type": "number", "description": "Number of questions answered so far" },
+        "totalQuestions": { "type": "number", "description": "Total questions in this challenge" },
+        "completed": { "type": "boolean", "description": "Whether the participant has finished all questions" },
+        "isHost": { "type": "boolean", "description": "Whether this participant created the room" },
+        "joinedAt": { "type": "string", "description": "Firestore server join timestamp" },
+        "updatedAt": { "type": "string", "description": "Firestore server last progress timestamp" }
+      },
+      "required": [
+        "participantId",
+        "challengeId",
+        "displayName",
+        "score",
+        "answeredCount",
+        "totalQuestions",
+        "completed",
+        "isHost",
+        "joinedAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -181,6 +277,18 @@
     "/engagement_metrics/{metricId}": {
       "schema": { "$ref": "#/entities/engagement_metric" },
       "description": "Daily engagement analytics over time"
+    },
+    "/push_subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/push_subscription" },
+      "description": "Firebase Messaging device tokens and prayer time notification preferences"
+    },
+    "/quiz_challenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/quiz_challenge" },
+      "description": "Real-time friendly quiz challenge rooms"
+    },
+    "/quiz_challenges/{challengeId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/quiz_challenge_participant" },
+      "description": "Real-time participant scores and progress within a quiz challenge room"
     }
   }
 }

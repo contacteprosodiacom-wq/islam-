@@ -1,9 +1,13 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Search, Calendar, Clock, ArrowLeft, ArrowRight, Share2, MessageCircle, Sparkles } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { motion } from 'motion/react';
+import { Search, Calendar, Clock, ArrowLeft, ArrowRight, Share2, BookOpen, Check } from 'lucide-react';
 import { Language, Article } from '../types';
 import { translations } from '../data/translations';
 import { blogArticles } from '../data/blog';
+import { GlossaryTerm } from '../data/islamic-glossary';
+import LexiconModal from '../components/LexiconModal';
+import LexiconAnnotatedText, { extractLexiconTermsFromText } from '../components/LexiconAnnotatedText';
+import { saveLastReadArticle } from '../lib/reading-progress';
 
 interface BlogProps {
   lang: Language;
@@ -16,7 +20,24 @@ export default function Blog({ lang, preselectedArticleId }: BlogProps) {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [readingArticle, setReadingArticle] = useState<Article | null>(null);
+  const [readingArticle, setReadingArticle] = useState<Article | null>(() => {
+    if (preselectedArticleId) {
+      return blogArticles.find(a => a.id === preselectedArticleId) || null;
+    }
+    return null;
+  });
+  const [lexiconHighlightEnabled, setLexiconHighlightEnabled] = useState(true);
+  const [activeLexiconTerm, setActiveLexiconTerm] = useState<{
+    term: GlossaryTerm;
+    matchedLabel?: string;
+  } | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
+
+  const articleLexiconTerms = useMemo(() => {
+    if (!readingArticle) return [];
+    const combined = `${readingArticle.title[lang]}\n${readingArticle.excerpt[lang]}\n${readingArticle.content[lang]}`;
+    return extractLexiconTermsFromText(combined);
+  }, [readingArticle, lang]);
 
   // Deep-linking hook from home click
   useEffect(() => {
@@ -29,6 +50,13 @@ export default function Blog({ lang, preselectedArticleId }: BlogProps) {
       }
     }
   }, [preselectedArticleId]);
+
+  // Persist last consulted article to localStorage for "Continuer ma lecture"
+  useEffect(() => {
+    if (readingArticle) {
+      saveLastReadArticle(readingArticle);
+    }
+  }, [readingArticle]);
 
   // Categories helper
   const availableCategories = [
@@ -58,7 +86,10 @@ export default function Blog({ lang, preselectedArticleId }: BlogProps) {
         >
           {/* Back button */}
           <button
-            onClick={() => setReadingArticle(null)}
+            onClick={() => {
+              setActiveLexiconTerm(null);
+              setReadingArticle(null);
+            }}
             className={`mb-6 py-2.5 px-4 bg-white border border-gray-100 hover:border-gold-main/30 rounded-xl text-xs sm:text-sm font-bold text-emerald-med flex items-center gap-2 cursor-pointer shadow-sm ${
               isAr ? 'flex-row-reverse float-right' : 'float-left'
             }`}
@@ -90,22 +121,105 @@ export default function Blog({ lang, preselectedArticleId }: BlogProps) {
               </span>
               <span className="flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-gold-dark" />
-                {readingArticle.readTime ?? '5 min'} de lecture
+                {readingArticle.readTime ?? '5 min'} {lang === 'ar' ? 'قراءة' : lang === 'en' ? 'read' : 'de lecture'}
               </span>
             </div>
 
-            <h1 className="text-3xl sm:text-4.5xl font-serif font-bold text-ink leading-tight tracking-tight">
-              {readingArticle.title[lang]}
+            <h1 className="text-3xl sm:text-4.5xl font-serif font-bold text-ink leading-tight tracking-tight" dir={isAr ? 'rtl' : 'ltr'}>
+              <LexiconAnnotatedText
+                text={readingArticle.title[lang]}
+                lang={lang}
+                enabled={lexiconHighlightEnabled}
+                onSelectTerm={(term, matchedLabel) => setActiveLexiconTerm({ term, matchedLabel })}
+              />
             </h1>
 
-            <p className="text-base text-text-sec leading-relaxed italic font-sans border-l-4 border-gold-main pl-4 py-1">
-              " {readingArticle.excerpt[lang]} "
+            <p className="text-base text-text-sec leading-relaxed italic font-sans border-l-4 border-gold-main pl-4 py-1" dir={isAr ? 'rtl' : 'ltr'}>
+              " <LexiconAnnotatedText
+                text={readingArticle.excerpt[lang]}
+                lang={lang}
+                enabled={lexiconHighlightEnabled}
+                onSelectTerm={(term, matchedLabel) => setActiveLexiconTerm({ term, matchedLabel })}
+              /> "
             </p>
           </div>
 
+          {/* Article Lexicon Interactive Bar */}
+          {articleLexiconTerms.length > 0 && (
+            <div className="mt-6 rounded-2xl bg-cream-main/60 border border-gold-main/30 p-4 space-y-3" dir={isAr ? 'rtl' : 'ltr'}>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs text-ink font-sans">
+                  <span className="w-7 h-7 rounded-xl bg-emerald-main text-gold-light flex items-center justify-center shrink-0">
+                    <BookOpen className="w-3.5 h-3.5" />
+                  </span>
+                  <div>
+                    <p className="font-bold text-emerald-main">
+                      {lang === 'ar'
+                        ? `المعجم التفاعلي للمقال (${articleLexiconTerms.length} مصطلحات)`
+                        : lang === 'en'
+                          ? `Interactive Article Lexicon (${articleLexiconTerms.length} terms)`
+                          : `Lexique interactif de l'article (${articleLexiconTerms.length} termes)`}
+                    </p>
+                    <p className="text-[11px] text-text-sec">
+                      {lang === 'ar'
+                        ? 'انقر على أي مصطلح مميز في النص أو أدناه لعرض الترجمة والنطق والتعريف.'
+                        : lang === 'en'
+                          ? 'Click any highlighted term in the article or below to view its translation, transliteration, and definition.'
+                          : 'Cliquez sur un terme souligné dans le texte ou ci-dessous pour afficher sa traduction, sa translittération et sa définition.'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setLexiconHighlightEnabled((prev) => !prev)}
+                  aria-pressed={lexiconHighlightEnabled}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer shrink-0 border ${
+                    lexiconHighlightEnabled
+                      ? 'bg-emerald-main text-white border-emerald-main'
+                      : 'bg-white text-text-sec border-gray-200 hover:text-ink'
+                  }`}
+                >
+                  {lexiconHighlightEnabled
+                    ? lang === 'ar'
+                      ? 'تمييز النص مفعل'
+                      : lang === 'en'
+                        ? 'Highlights On'
+                        : 'Surlignage activé'
+                    : lang === 'ar'
+                      ? 'تمييز النص متوقف'
+                      : lang === 'en'
+                        ? 'Highlights Off'
+                        : 'Surlignage masqué'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {articleLexiconTerms.map((term) => (
+                  <button
+                    key={term.id}
+                    type="button"
+                    onClick={() => setActiveLexiconTerm({ term })}
+                    className="px-2.5 py-1 rounded-xl bg-white hover:bg-gold-main/20 border border-gold-main/30 text-xs text-ink font-medium flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95"
+                  >
+                    <span className="font-semibold text-emerald-main">{term.transliteration}</span>
+                    <span className="font-amiri text-sm text-gold-dark" dir="rtl">
+                      {term.termAr}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Complete main textual elements */}
           <div className="mt-8 font-sans text-ink text-sm sm:text-base leading-relaxed space-y-6 whitespace-pre-wrap max-w-none border-t border-gray-50 pt-8" dir={isAr ? 'rtl' : 'ltr'}>
-            {readingArticle.content[lang]}
+            <LexiconAnnotatedText
+              text={readingArticle.content[lang]}
+              lang={lang}
+              enabled={lexiconHighlightEnabled}
+              onSelectTerm={(term, matchedLabel) => setActiveLexiconTerm({ term, matchedLabel })}
+            />
           </div>
 
           {/* Article bottom author card */}
@@ -121,12 +235,34 @@ export default function Blog({ lang, preselectedArticleId }: BlogProps) {
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs text-gray-400 font-mono">Partager :</span>
+              <span className="text-xs text-gray-400 font-mono">
+                {shareCopied
+                  ? lang === 'ar'
+                    ? 'تم نسخ الرابط'
+                    : lang === 'en'
+                      ? 'Link copied!'
+                      : 'Lien copié !'
+                  : lang === 'ar'
+                    ? 'مشاركة :'
+                    : lang === 'en'
+                      ? 'Share:'
+                      : 'Partager :'}
+              </span>
               <button
-                onClick={() => alert('Lien copié dans votre presse-papiers avec succès.')}
-                className="p-2 rounded-full hover:bg-gold-main/10 text-emerald-med hover:text-gold-dark border border-gray-100 bg-white"
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(window.location.href);
+                    setShareCopied(true);
+                    window.setTimeout(() => setShareCopied(false), 2000);
+                  } catch {
+                    // Clipboard unavailable
+                  }
+                }}
+                className="p-2 rounded-full hover:bg-gold-main/10 text-emerald-med hover:text-gold-dark border border-gray-100 bg-white cursor-pointer"
+                aria-label={lang === 'ar' ? 'نسخ رابط المقال' : lang === 'en' ? 'Copy article link' : 'Copier le lien de l\'article'}
               >
-                <Share2 className="w-4 h-4" />
+                {shareCopied ? <Check className="w-4 h-4 text-emerald-600" /> : <Share2 className="w-4 h-4" />}
               </button>
             </div>
           </div>
@@ -248,6 +384,16 @@ export default function Blog({ lang, preselectedArticleId }: BlogProps) {
           </section>
         </div>
       )}
+
+      {/* FENÊTRE MODALE LEXIQUE (base de données locale) */}
+      <LexiconModal
+        lang={lang}
+        term={activeLexiconTerm?.term ?? null}
+        matchedLabel={activeLexiconTerm?.matchedLabel ?? null}
+        articleTerms={articleLexiconTerms}
+        onSelectTerm={(nextTerm) => setActiveLexiconTerm({ term: nextTerm })}
+        onClose={() => setActiveLexiconTerm(null)}
+      />
 
     </div>
   );

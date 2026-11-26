@@ -2,7 +2,20 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions enforcing strict email validation and RBAC
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitive helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -14,7 +27,7 @@ service cloud.firestore {
     function isAuthorizedAdmin() {
       return isEmailVerified() && (
         request.auth.token.email == 'contacteprosodiacom@gmail.com' ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
       );
     }
@@ -24,28 +37,25 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidChallengeCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 32 && code.matches('^[A-Z0-9\\-]+$');
     }
 
     // 1. Users collection (Contains sensitive PII - email, name, role)
-    // Protected by email validation to prevent unauthorized access
     match /users/{userId} {
-      // Read access strictly restricted to owner or verified admin (Zero-trust PII isolation)
       allow read: if isOwner(userId) || isAuthorizedAdmin();
-      
-      // Writes strictly restricted to verified admin or user creating their own verified profile
-      allow create: if isAuthorizedAdmin() || (isOwner(userId) && request.resource.data.email == request.auth.token.email);
-      allow update: if isAuthorizedAdmin() || (isOwner(userId) && request.resource.data.email == resource.data.email);
+      allow create: if isAuthorizedAdmin() || (isOwner(userId) && incoming().email == request.auth.token.email);
+      allow update: if isAuthorizedAdmin() || (isOwner(userId) && incoming().email == existing().email);
       allow delete: if isAuthorizedAdmin();
     }
 
     // 2. Audit logs collection (Append-only immutable audit trail)
     match /audit_logs/{logId} {
-      // Read access strictly restricted to verified admin (protects personal operator metadata)
       allow read: if isAuthorizedAdmin();
-      // Allow authenticated or server events creation
       allow create: if true;
-      // Strictly immutable: cannot be modified or deleted
       allow update, delete: if false;
     }
 
@@ -70,11 +80,9 @@ service cloud.firestore {
       allow write: if isAuthorizedAdmin();
     }
 
-    // 6. Donations collection (Contains donor names and emails - PII protection!)
+    // 6. Donations collection (Contains donor names and emails - PII protection)
     match /donations/{donationId} {
-      // Read restricted to verified admin to protect donor personal data
       allow read: if isAuthorizedAdmin();
-      // Allow public creation for donor contributions
       allow create: if true;
       allow update, delete: if isAuthorizedAdmin();
     }
@@ -91,9 +99,320 @@ service cloud.firestore {
       allow write: if isAuthorizedAdmin();
     }
 
-    // Global Catch-all Deny
-    match /{document=**} {
-      allow read, write: if false;
+    // 9. Push Subscriptions collection (Contains sensitive FCM registration tokens)
+    function isValidPushSubscription(data) {
+      return data.keys().hasAll([
+        'subscriptionId',
+        'deviceKey',
+        'enabled',
+        'selectedCity',
+        'calcMethod',
+        'lang',
+        'advanceMinutes',
+        'soundEnabled',
+        'prayers',
+        'timezoneOffsetMinutes',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'subscriptionId',
+        'deviceKey',
+        'userId',
+        'fcmToken',
+        'enabled',
+        'selectedCity',
+        'calcMethod',
+        'lang',
+        'advanceMinutes',
+        'soundEnabled',
+        'prayers',
+        'timezoneOffsetMinutes',
+        'platform',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.subscriptionId is string
+      && data.subscriptionId.size() >= 16
+      && data.subscriptionId.size() <= 128
+      && data.subscriptionId.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.deviceKey is string
+      && data.deviceKey.size() >= 16
+      && data.deviceKey.size() <= 128
+      && data.deviceKey.matches('^[a-zA-Z0-9_\\-]+$')
+      && (!('userId' in data) || data.userId == null || (data.userId is string && data.userId.size() <= 128 && isSignedIn() && data.userId == request.auth.uid))
+      && (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512))
+      && (!('platform' in data) || (data.platform is string && data.platform.size() <= 32))
+      && data.enabled is bool
+      && data.selectedCity is string
+      && data.selectedCity in ['mecca', 'paris', 'brussels', 'london', 'casablanca', 'dakar', 'montreal']
+      && data.calcMethod is string
+      && data.calcMethod in ['uoif', 'mwl', 'egypt']
+      && data.lang is string
+      && data.lang in ['fr', 'en', 'ar']
+      && data.advanceMinutes is int
+      && data.advanceMinutes >= 0
+      && data.advanceMinutes <= 60
+      && data.soundEnabled is bool
+      && data.timezoneOffsetMinutes is int
+      && data.timezoneOffsetMinutes >= -840
+      && data.timezoneOffsetMinutes <= 840
+      && data.prayers is map
+      && data.prayers.keys().hasAll(['fajr', 'chourouk', 'dhouhr', 'asr', 'maghrib', 'isha'])
+      && data.prayers.keys().hasOnly(['fajr', 'chourouk', 'dhouhr', 'asr', 'maghrib', 'isha'])
+      && data.prayers.fajr is bool
+      && data.prayers.chourouk is bool
+      && data.prayers.dhouhr is bool
+      && data.prayers.asr is bool
+      && data.prayers.maghrib is bool
+      && data.prayers.isha is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    match /push_subscriptions/{subscriptionId} {
+      allow get: if isAuthorizedAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAuthorizedAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(subscriptionId)
+        && isValidPushSubscription(incoming())
+        && incoming().subscriptionId == subscriptionId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(subscriptionId)
+        && isValidPushSubscription(incoming())
+        && incoming().subscriptionId == existing().subscriptionId
+        && incoming().deviceKey == existing().deviceKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAuthorizedAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'fcmToken',
+            'enabled',
+            'selectedCity',
+            'calcMethod',
+            'lang',
+            'advanceMinutes',
+            'soundEnabled',
+            'prayers',
+            'timezoneOffsetMinutes',
+            'platform',
+            'userId',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isAuthorizedAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+    }
+
+    // 10. Real-Time Friendly Quiz Challenges (Défi Amical)
+    function isValidQuizChallenge(data) {
+      return data.keys().hasAll([
+        'challengeId',
+        'quizId',
+        'quizTitleFr',
+        'quizTitleEn',
+        'quizTitleAr',
+        'totalQuestions',
+        'hostUid',
+        'hostName',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'challengeId',
+        'quizId',
+        'quizTitleFr',
+        'quizTitleEn',
+        'quizTitleAr',
+        'totalQuestions',
+        'hostUid',
+        'hostName',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && isValidChallengeCode(data.challengeId)
+      && data.quizId is string
+      && data.quizId.size() >= 1
+      && data.quizId.size() <= 64
+      && data.quizId.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.quizTitleFr is string
+      && data.quizTitleFr.size() >= 1
+      && data.quizTitleFr.size() <= 140
+      && data.quizTitleEn is string
+      && data.quizTitleEn.size() >= 1
+      && data.quizTitleEn.size() <= 140
+      && data.quizTitleAr is string
+      && data.quizTitleAr.size() >= 1
+      && data.quizTitleAr.size() <= 140
+      && data.totalQuestions is int
+      && data.totalQuestions >= 1
+      && data.totalQuestions <= 50
+      && isValidId(data.hostUid)
+      && data.hostName is string
+      && data.hostName.size() >= 1
+      && data.hostName.size() <= 40
+      && data.status is string
+      && data.status in ['waiting', 'active', 'finished']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidQuizChallengeParticipant(data) {
+      return data.keys().hasAll([
+        'participantId',
+        'challengeId',
+        'displayName',
+        'score',
+        'answeredCount',
+        'totalQuestions',
+        'completed',
+        'isHost',
+        'joinedAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'participantId',
+        'challengeId',
+        'displayName',
+        'score',
+        'answeredCount',
+        'totalQuestions',
+        'completed',
+        'isHost',
+        'joinedAt',
+        'updatedAt'
+      ])
+      && isValidId(data.participantId)
+      && isValidChallengeCode(data.challengeId)
+      && data.displayName is string
+      && data.displayName.size() >= 1
+      && data.displayName.size() <= 40
+      && data.totalQuestions is int
+      && data.totalQuestions >= 1
+      && data.totalQuestions <= 50
+      && data.answeredCount is int
+      && data.answeredCount >= 0
+      && data.answeredCount <= data.totalQuestions
+      && data.score is int
+      && data.score >= 0
+      && data.score <= data.answeredCount
+      && data.completed is bool
+      && (!data.completed || data.answeredCount == data.totalQuestions)
+      && data.isHost is bool
+      && data.joinedAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    match /quiz_challenges/{challengeId} {
+      // Verified users with the exact invite code can fetch a room; list restricted to own hosted rooms or admin
+      allow get: if isEmailVerified() && isValidChallengeCode(challengeId);
+      allow list: if isAuthorizedAdmin() || (isEmailVerified() && existing().hostUid == request.auth.uid);
+
+      // Host creates challenge room in 'waiting' status with server timestamps
+      allow create: if isEmailVerified()
+        && isValidChallengeCode(challengeId)
+        && isValidQuizChallenge(incoming())
+        && incoming().challengeId == challengeId
+        && incoming().hostUid == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Host transitions waiting -> active/finished or active -> finished (terminal state lock on 'finished')
+      allow update: if isEmailVerified()
+        && isValidChallengeCode(challengeId)
+        && isValidQuizChallenge(incoming())
+        && incoming().challengeId == existing().challengeId
+        && incoming().quizId == existing().quizId
+        && incoming().quizTitleFr == existing().quizTitleFr
+        && incoming().quizTitleEn == existing().quizTitleEn
+        && incoming().quizTitleAr == existing().quizTitleAr
+        && incoming().totalQuestions == existing().totalQuestions
+        && incoming().hostUid == existing().hostUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAuthorizedAdmin() ||
+          (
+            existing().hostUid == request.auth.uid
+            && existing().status != 'finished'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && (
+              (existing().status == 'waiting' && incoming().status in ['active', 'finished']) ||
+              (existing().status == 'active' && incoming().status == 'finished')
+            )
+          )
+        );
+
+      allow delete: if isAuthorizedAdmin()
+        || (isEmailVerified() && isValidChallengeCode(challengeId) && existing().hostUid == request.auth.uid);
+
+      // Participants subcollection (Master Gate checks parent challenge existence & status)
+      match /participants/{participantId} {
+        allow get: if isEmailVerified()
+          && isValidChallengeCode(challengeId)
+          && isValidId(participantId);
+
+        allow list: if isAuthorizedAdmin()
+          || (isEmailVerified() && existing().challengeId == challengeId);
+
+        // Verified user joins room as themselves with score 0 and answeredCount 0
+        allow create: if isEmailVerified()
+          && isValidChallengeCode(challengeId)
+          && isValidId(participantId)
+          && participantId == request.auth.uid
+          && isValidQuizChallengeParticipant(incoming())
+          && incoming().participantId == participantId
+          && incoming().challengeId == challengeId
+          && incoming().score == 0
+          && incoming().answeredCount == 0
+          && incoming().completed == false
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/quiz_challenges/$(challengeId))
+          && get(/databases/$(database)/documents/quiz_challenges/$(challengeId)).data.status != 'finished'
+          && incoming().totalQuestions == get(/databases/$(database)/documents/quiz_challenges/$(challengeId)).data.totalQuestions
+          && incoming().isHost == (participantId == get(/databases/$(database)/documents/quiz_challenges/$(challengeId)).data.hostUid);
+
+        // Participant updates their own progress/score monotonically until completed (terminal lock)
+        allow update: if isEmailVerified()
+          && isValidChallengeCode(challengeId)
+          && isValidId(participantId)
+          && isValidQuizChallengeParticipant(incoming())
+          && incoming().participantId == existing().participantId
+          && incoming().challengeId == existing().challengeId
+          && incoming().totalQuestions == existing().totalQuestions
+          && incoming().isHost == existing().isHost
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && (
+            isAuthorizedAdmin() ||
+            (
+              participantId == request.auth.uid
+              && existing().completed == false
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName',
+                'score',
+                'answeredCount',
+                'completed',
+                'updatedAt'
+              ])
+              && incoming().answeredCount >= existing().answeredCount
+              && incoming().score >= existing().score
+              && (incoming().score - existing().score) <= (incoming().answeredCount - existing().answeredCount)
+              && exists(/databases/$(database)/documents/quiz_challenges/$(challengeId))
+              && get(/databases/$(database)/documents/quiz_challenges/$(challengeId)).data.status != 'finished'
+            )
+          );
+
+        allow delete: if isAuthorizedAdmin()
+          || (isEmailVerified() && isValidChallengeCode(challengeId) && isValidId(participantId) && participantId == request.auth.uid);
+      }
     }
   }
 }

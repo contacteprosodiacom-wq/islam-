@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { BellRing, X } from 'lucide-react';
 import { Language, Route } from './types';
 import { translations } from './data/translations';
 
@@ -7,8 +8,18 @@ import { translations } from './data/translations';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import PersistentQuranPlayer from './components/PersistentQuranPlayer';
+import IslamicGlossaryDrawer from './components/IslamicGlossaryDrawer';
 import { QuranAudioProvider } from './lib/quran-audio-context';
-import { checkPrayerNotifications, loadNotificationSettings } from './lib/prayer-notification-service';
+import {
+  checkPrayerNotifications,
+  loadNotificationSettings,
+  playPrayerChime,
+} from './lib/prayer-notification-service';
+import { testFirestoreConnection } from './lib/firebase';
+import {
+  subscribeToForegroundFcmMessages,
+  type ForegroundPrayerNotification,
+} from './lib/firebase-messaging';
 
 // Pages
 import Home from './pages/Home';
@@ -33,6 +44,7 @@ export default function App() {
   const [currentRoute, setCurrentRoute] = useState<Route>('home');
   const [navParams, setNavParams] = useState<any>(null);
   const [hasSubscribed, setHasSubscribed] = useState(false);
+  const [foregroundAlert, setForegroundAlert] = useState<ForegroundPrayerNotification | null>(null);
 
   // Synced hash navigation wrapper for browser backward/forward support
   useEffect(() => {
@@ -94,7 +106,30 @@ export default function App() {
     }
   }, [currentLang]);
 
-  // Periodic background check for prayer notifications
+  // Boot Firestore health check & foreground Firebase Cloud Messaging listener
+  useEffect(() => {
+    testFirestoreConnection();
+    let dismissTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const unsubscribe = subscribeToForegroundFcmMessages((msg) => {
+      const settings = loadNotificationSettings();
+      if (settings.soundEnabled) {
+        playPrayerChime();
+      }
+      setForegroundAlert(msg);
+      if (dismissTimer) clearTimeout(dismissTimer);
+      dismissTimer = setTimeout(() => {
+        setForegroundAlert(null);
+      }, 10000);
+    });
+
+    return () => {
+      unsubscribe();
+      if (dismissTimer) clearTimeout(dismissTimer);
+    };
+  }, []);
+
+  // Periodic local check for prayer notifications when app is open
   useEffect(() => {
     const runCheck = () => {
       const settings = loadNotificationSettings();
@@ -197,6 +232,7 @@ export default function App() {
           <Quiz
             lang={currentLang}
             preselectedQuizId={navParams?.quizId}
+            preselectedChallengeCode={navParams?.challenge || null}
           />
         );
       case 'contact':
@@ -260,6 +296,57 @@ export default function App() {
           lang={currentLang}
           onNavigate={handleNavigate}
         />
+
+        {/* Global interactive Islamic Glossary side panel */}
+        <IslamicGlossaryDrawer lang={currentLang} />
+
+        {/* Real-time Firebase Messaging Foreground Prayer Alert */}
+        <AnimatePresence>
+          {foregroundAlert && (
+            <motion.div
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="fixed top-20 right-4 z-[90] max-w-sm w-[calc(100vw-2rem)] bg-[#1A1209] border border-gold-main/50 text-white rounded-2xl p-4 shadow-2xl flex items-start gap-3"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="p-2 rounded-xl bg-gold-main/20 text-gold-main shrink-0">
+                <BellRing className="w-5 h-5" />
+              </span>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-serif font-bold text-gold-light leading-snug">
+                  {foregroundAlert.title}
+                </p>
+                <p className="text-xs text-stone-300 mt-1 leading-relaxed">
+                  {foregroundAlert.body}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForegroundAlert(null);
+                    handleNavigate('prayers');
+                  }}
+                  className="mt-2 text-[11px] font-bold uppercase tracking-wider text-gold-main hover:text-gold-light cursor-pointer"
+                >
+                  {currentLang === 'ar'
+                    ? 'عرض المواقيت'
+                    : currentLang === 'en'
+                      ? 'View prayer times'
+                      : 'Voir les horaires'}
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setForegroundAlert(null)}
+                className="p-1 text-stone-400 hover:text-white cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </QuranAudioProvider>
   );

@@ -1,22 +1,27 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Bell, BellOff, BellRing, Check, CheckCircle2, AlertCircle, 
-  Volume2, VolumeX, Sparkles, Clock, ShieldCheck, Play, Settings
+  Volume2, VolumeX, Sparkles, Clock, ShieldCheck, Play, Loader2, Radio
 } from 'lucide-react';
 import { Language } from '../types';
 import { 
   PrayerNotificationSettings as SettingsType,
   loadNotificationSettings,
   saveNotificationSettings,
-  isNotificationSupported,
   getNotificationPermission,
   requestNotificationPermission,
-  sendTestNotification,
   playPrayerChime,
   calculatePrayerTimes,
   prayerCitiesData
 } from '../lib/prayer-notification-service';
+import {
+  disableFirebasePushSubscription,
+  dispatchRealtimeTestPush,
+  fetchPushServerConfig,
+  getCachedFcmToken,
+  syncFirebasePushSubscription,
+} from '../lib/firebase-messaging';
 
 interface PrayerNotificationSettingsProps {
   lang: Language;
@@ -37,31 +42,66 @@ export default function PrayerNotificationSettings({
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('default');
   const [isTesting, setIsTesting] = useState(false);
   const [testStatus, setTestStatus] = useState<'success' | 'failed' | null>(null);
+  const [testViaFcm, setTestViaFcm] = useState(false);
   const [isPlayingChime, setIsPlayingChime] = useState(false);
+  const [isSyncingPush, setIsSyncingPush] = useState(false);
+  const [fcmReady, setFcmReady] = useState(() => Boolean(getCachedFcmToken()));
+  const [serverPushEnabled, setServerPushEnabled] = useState(false);
 
-  const isAr = lang === 'ar';
+  const syncWithFirebasePush = useCallback(
+    async (nextSettings: SettingsType) => {
+      setIsSyncingPush(true);
+      try {
+        if (nextSettings.enabled) {
+          const res = await syncFirebasePushSubscription(nextSettings, lang);
+          setFcmReady(res.fcmReady);
+          setServerPushEnabled(res.serverFcmConfigured);
+        } else {
+          await disableFirebasePushSubscription(nextSettings, lang);
+          setFcmReady(false);
+        }
+      } finally {
+        setIsSyncingPush(false);
+      }
+    },
+    [lang],
+  );
 
-  // Check permission on mount
+  // Check permission and server push capabilities on mount
   useEffect(() => {
     setPermission(getNotificationPermission());
+    fetchPushServerConfig().then((cfg) => {
+      setServerPushEnabled(cfg.fcmConfigured);
+    });
   }, []);
 
-  // Sync city & method into settings if passed from parent
+  // Keep Firebase push subscription synced when parent updates city/method while active
   useEffect(() => {
-    setSettings(prev => {
+    setSettings((prev) => {
       if (prev.selectedCity !== selectedCity || prev.calcMethod !== calcMethod) {
         const next = { ...prev, selectedCity, calcMethod };
         saveNotificationSettings(next);
+        if (next.enabled) {
+          syncWithFirebasePush(next);
+        }
         return next;
       }
       return prev;
     });
-  }, [selectedCity, calcMethod]);
+  }, [selectedCity, calcMethod, syncWithFirebasePush]);
+
+  // Ensure initial sync if user already had notifications enabled
+  useEffect(() => {
+    if (settings.enabled && getNotificationPermission() === 'granted') {
+      syncWithFirebasePush(settings);
+    }
+    // Run only once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Handle master toggle
   const handleToggleMaster = async () => {
     if (!settings.enabled) {
-      // If turning on, check or ask permission
       if (permission !== 'granted') {
         const res = await requestNotificationPermission();
         setPermission(res);
@@ -75,6 +115,7 @@ export default function PrayerNotificationSettings({
     setSettings(next);
     saveNotificationSettings(next);
     if (onSettingsChange) onSettingsChange(next);
+    await syncWithFirebasePush(next);
   };
 
   // Toggle single prayer
@@ -83,6 +124,7 @@ export default function PrayerNotificationSettings({
     setSettings(next);
     saveNotificationSettings(next);
     if (onSettingsChange) onSettingsChange(next);
+    if (next.enabled) syncWithFirebasePush(next);
   };
 
   // Change advance minutes
@@ -91,6 +133,7 @@ export default function PrayerNotificationSettings({
     setSettings(next);
     saveNotificationSettings(next);
     if (onSettingsChange) onSettingsChange(next);
+    if (next.enabled) syncWithFirebasePush(next);
   };
 
   // Toggle sound
@@ -99,6 +142,7 @@ export default function PrayerNotificationSettings({
     setSettings(next);
     saveNotificationSettings(next);
     if (onSettingsChange) onSettingsChange(next);
+    if (next.enabled) syncWithFirebasePush(next);
   };
 
   // Preview sound
@@ -108,26 +152,29 @@ export default function PrayerNotificationSettings({
     setTimeout(() => setIsPlayingChime(false), 2000);
   };
 
-  // Send browser test notification
+  // Send real-time FCM push / browser test notification
   const handleTestNotification = async () => {
     setIsTesting(true);
     setTestStatus(null);
-    const success = await sendTestNotification(lang);
+    setTestViaFcm(false);
+    const result = await dispatchRealtimeTestPush(lang, settings);
     setPermission(getNotificationPermission());
     setIsTesting(false);
-    setTestStatus(success ? 'success' : 'failed');
+    setTestViaFcm(result.viaFcm);
+    setTestStatus(result.ok ? 'success' : 'failed');
     setTimeout(() => setTestStatus(null), 4000);
   };
 
-  // Request browser permission explicitly
+  // Request browser permission explicitly and register FCM push subscription
   const handleRequestPermission = async () => {
     const res = await requestNotificationPermission();
     setPermission(res);
-    if (res === 'granted' && !settings.enabled) {
+    if (res === 'granted') {
       const next = { ...settings, enabled: true };
       setSettings(next);
       saveNotificationSettings(next);
       if (onSettingsChange) onSettingsChange(next);
+      await syncWithFirebasePush(next);
     }
   };
 
@@ -161,24 +208,25 @@ export default function PrayerNotificationSettings({
               <BellRing className="w-4 h-4 text-gold-main" />
             </span>
             <h3 className="text-lg sm:text-xl font-serif font-bold text-white">
-              {lang === 'ar' ? 'إعدادات تنبيهات الأذان ومواقيت الصلاة' : lang === 'en' ? 'Prayer Times Notification Settings' : 'Rappels & Notifications des Prières'}
+              {lang === 'ar' ? 'إشعارات الدفع الفورية لمواقيت الصلاة' : lang === 'en' ? 'Real-Time Prayer Push Notifications' : 'Notifications Push & Rappels des Prières'}
             </h3>
           </div>
           <p className="text-xs text-stone-400 font-sans">
             {lang === 'ar'
-              ? 'تلقي إشعارات محلية على جهازك عبر المتصفح للتنبيه بدخول أوقات الصلاة'
+              ? 'تلقي تذكيرات فورية عبر Firebase Messaging عند دخول أوقات الصلاة المختارة'
               : lang === 'en'
-                ? 'Receive local browser notifications on your device when prayer times arrive'
-                : 'Recevez des alertes locales dans votre navigateur pour ne manquer aucune prière'}
+                ? 'Receive real-time Firebase Messaging push alerts when your selected prayer times arrive'
+                : 'Recevez des rappels push en temps réel via Firebase Messaging aux horaires de prière choisis'}
           </p>
         </div>
 
         {/* MASTER SWITCH */}
         <div className="flex items-center gap-3 shrink-0">
+          {isSyncingPush && <Loader2 className="w-4 h-4 text-gold-main animate-spin" />}
           <span className="text-xs font-semibold text-stone-300">
             {settings.enabled
-              ? (lang === 'ar' ? 'التنبيهات مفعلة' : 'Rappels actifs')
-              : (lang === 'ar' ? 'التنبيهات معطلة' : 'Rappels désactivés')}
+              ? (lang === 'ar' ? 'التنبيهات مفعلة' : lang === 'en' ? 'Reminders active' : 'Rappels actifs')
+              : (lang === 'ar' ? 'التنبيهات معطلة' : lang === 'en' ? 'Reminders off' : 'Rappels désactivés')}
           </span>
           <button
             type="button"
@@ -198,15 +246,17 @@ export default function PrayerNotificationSettings({
         </div>
       </div>
 
-      {/* PERMISSION STATUS BANNER */}
+      {/* PERMISSION & FIREBASE MESSAGING STATUS BANNER */}
       <div className="mb-6">
         {permission === 'unsupported' ? (
           <div className="p-3.5 rounded-2xl bg-amber-950/40 border border-amber-500/30 text-amber-200 text-xs flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
             <span>
               {lang === 'ar'
-                ? 'متصفحك الحالي لا يدعم إشعارات سطح المكتب المحلية.'
-                : 'Votre navigateur actuel ne supporte pas les notifications locales du système.'}
+                ? 'متصفحك الحالي لا يدعم إشعارات الدفع الفورية.'
+                : lang === 'en'
+                  ? 'Your current browser does not support push notifications.'
+                  : 'Votre navigateur actuel ne supporte pas les notifications push.'}
             </span>
           </div>
         ) : permission === 'denied' ? (
@@ -216,22 +266,33 @@ export default function PrayerNotificationSettings({
               <span>
                 {lang === 'ar'
                   ? 'تم حظر الإشعارات في إعدادات المتصفح. يرجى النقر على قفل شريط العنوان والسماح بالإشعارات.'
-                  : 'Notifications bloquées par votre navigateur. Cliquez sur le cadenas à côté de l\'URL pour autoriser les notifications de ce site.'}
+                  : lang === 'en'
+                    ? 'Notifications are blocked by your browser. Click the padlock icon in the address bar to allow notifications.'
+                    : 'Notifications bloquées par votre navigateur. Cliquez sur le cadenas à côté de l\'URL pour autoriser les notifications.'}
               </span>
             </div>
           </div>
         ) : permission === 'granted' ? (
-          <div className="p-3 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-200 text-xs flex items-center justify-between">
+          <div className="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 text-emerald-200 text-xs flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <span>
-                {lang === 'ar'
-                  ? 'إذن الإشعارات مفعّل في المتصفح بنجاح.'
-                  : 'Autorisation accordée : Votre navigateur est prêt à envoyer les alertes de prière.'}
+                {fcmReady && serverPushEnabled
+                  ? (lang === 'ar'
+                      ? 'إشعارات Firebase Push الفورية مفعلة وجاهزة حتى في الخلفية.'
+                      : lang === 'en'
+                        ? 'Firebase Messaging real-time push is active (foreground & background).'
+                        : 'Push Firebase Messaging actif en temps réel (premier plan et arrière-plan).')
+                  : (lang === 'ar'
+                      ? 'تم تفعيل الإشعارات على جهازك مع مزامنة التفضيلات في السحابة.'
+                      : lang === 'en'
+                        ? 'Browser alerts granted and preferences synced with Firebase.'
+                        : 'Autorisation accordée : vos rappels temps réel sont synchronisés avec Firebase.')}
               </span>
             </div>
-            <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-mono px-2 py-0.5 rounded-full font-bold">
-              AUTORISÉ
+            <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-mono px-2.5 py-0.5 rounded-full font-bold inline-flex items-center gap-1">
+              <Radio className="w-3 h-3" />
+              {fcmReady ? 'FCM PUSH ACTIF' : 'TEMPS RÉEL ACTIF'}
             </span>
           </div>
         ) : (
@@ -240,8 +301,10 @@ export default function PrayerNotificationSettings({
               <ShieldCheck className="w-4 h-4 text-gold-main shrink-0" />
               <span>
                 {lang === 'ar'
-                  ? 'يتطلب المتصفح إذنك لإرسال تنبيهات الصلاة.'
-                  : 'Votre autorisation est requise pour afficher les rappels des prières à l\'écran.'}
+                  ? 'يتطلب المتصفح إذنك لتفعيل إشعارات الدفع الفورية لأوقات الصلاة.'
+                  : lang === 'en'
+                    ? 'Allow browser permission to receive real-time push prayer reminders.'
+                    : 'Autorisez les notifications pour activer les rappels push Firebase en temps réel.'}
               </span>
             </div>
             <button
@@ -249,7 +312,7 @@ export default function PrayerNotificationSettings({
               onClick={handleRequestPermission}
               className="px-3 py-1.5 rounded-xl bg-gold-main hover:bg-gold-light text-ink font-bold text-xs transition-colors cursor-pointer shrink-0 shadow-md"
             >
-              {lang === 'ar' ? 'سماح بالإشعارات' : 'Autoriser'}
+              {lang === 'ar' ? 'تفعيل الإشعارات' : lang === 'en' ? 'Allow' : 'Autoriser'}
             </button>
           </div>
         )}
@@ -394,7 +457,19 @@ export default function PrayerNotificationSettings({
             {testStatus === 'success' && (
               <span className="text-xs text-emerald-400 font-semibold flex items-center gap-1 animate-fadeIn">
                 <Check className="w-4 h-4" />
-                <span>{lang === 'ar' ? 'تم إرسال التنبيه !' : 'Notification envoyée !'}</span>
+                <span>
+                  {testViaFcm
+                    ? lang === 'ar'
+                      ? 'تم إرسال إشعار Firebase !'
+                      : lang === 'en'
+                        ? 'Firebase push sent!'
+                        : 'Push Firebase envoyé !'
+                    : lang === 'ar'
+                      ? 'تم إرسال التنبيه !'
+                      : lang === 'en'
+                        ? 'Notification sent!'
+                        : 'Notification envoyée !'}
+                </span>
               </span>
             )}
             {testStatus === 'failed' && (

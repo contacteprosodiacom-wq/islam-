@@ -1,27 +1,60 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Award, HelpCircle, ArrowLeft, RotateCcw, CheckCircle2, AlertCircle, BookOpen, ChevronRight, Activity, Sparkles, Star } from 'lucide-react';
-import { Language, Quiz as QuizType, QuizQuestion } from '../types';
+import { Award, HelpCircle, ArrowLeft, RotateCcw, CheckCircle2, AlertCircle, BookOpen, ChevronRight, Sparkles, BarChart3, Trophy, Users } from 'lucide-react';
+import { Language, Quiz as QuizType } from '../types';
 import { translations } from '../data/translations';
 import { useContentStore } from '../lib/content-store';
 import QuizProgressBar from '../components/QuizProgressBar';
 import QuizConfetti from '../components/QuizConfetti';
 import KidsQuizSystem from '../components/KidsQuizSystem';
+import QuizStatisticsDashboard from '../components/QuizStatisticsDashboard';
+import QuizLeaderboard from '../components/QuizLeaderboard';
+import FriendlyChallengeArena from '../components/FriendlyChallengeArena';
+import QuizHowToPlayModal from '../components/QuizHowToPlayModal';
+import {
+  recordQuizAttempt,
+  loadQuizAttempts,
+  QUIZ_STATS_STORAGE_KEY,
+  QUIZ_STATS_UPDATED_EVENT,
+} from '../lib/quiz-stats-storage';
 
 interface QuizProps {
   lang: Language;
   preselectedQuizId?: string | null;
+  preselectedChallengeCode?: string | null;
 }
 
-export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
+export default function Quiz({ lang, preselectedQuizId, preselectedChallengeCode }: QuizProps) {
   const { quizzes: quizList } = useContentStore();
   const t = translations[lang];
   const isAr = lang === 'ar';
 
-  // Mode state: 'standard' or 'kids'
-  const [quizMode, setQuizMode] = useState<'standard' | 'kids'>(() => {
-    return preselectedQuizId === 'kids' ? 'kids' : 'standard';
+  // Mode state: 'standard', 'kids', 'challenge', 'stats', or 'leaderboard'
+  const [quizMode, setQuizMode] = useState<'standard' | 'kids' | 'challenge' | 'stats' | 'leaderboard'>(() => {
+    if (preselectedChallengeCode || preselectedQuizId === 'challenge') return 'challenge';
+    if (preselectedQuizId === 'kids') return 'kids';
+    if (preselectedQuizId === 'stats') return 'stats';
+    if (preselectedQuizId === 'leaderboard') return 'leaderboard';
+    return 'standard';
   });
+
+  // Track total completed quiz attempts for tab summary
+  const [attemptCount, setAttemptCount] = useState<number>(() => loadQuizAttempts().length);
+
+  useEffect(() => {
+    const syncCount = () => setAttemptCount(loadQuizAttempts().length);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === QUIZ_STATS_STORAGE_KEY || event.key === null) {
+        syncCount();
+      }
+    };
+    window.addEventListener(QUIZ_STATS_UPDATED_EVENT, syncCount);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(QUIZ_STATS_UPDATED_EVENT, syncCount);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
 
   // Game state
   const [activeQuiz, setActiveQuiz] = useState<QuizType | null>(null);
@@ -34,10 +67,28 @@ export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
   // Filter state
   const [activeTab, setActiveTab] = useState<string>('all');
 
-  // Handle deep linking from Home preview
+  // How to Play tutorial overlay (strictly user-triggered, never auto-opens)
+  const [showHowToPlay, setShowHowToPlay] = useState(false);
+
+  // Handle deep linking from Home preview or Challenge Invite URL
   useEffect(() => {
+    if (preselectedChallengeCode || preselectedQuizId === 'challenge') {
+      setQuizMode('challenge');
+      setActiveQuiz(null);
+      return;
+    }
     if (preselectedQuizId === 'kids') {
       setQuizMode('kids');
+      setActiveQuiz(null);
+      return;
+    }
+    if (preselectedQuizId === 'stats') {
+      setQuizMode('stats');
+      setActiveQuiz(null);
+      return;
+    }
+    if (preselectedQuizId === 'leaderboard') {
+      setQuizMode('leaderboard');
       setActiveQuiz(null);
       return;
     }
@@ -48,7 +99,7 @@ export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
         startQuiz(match);
       }
     }
-  }, [preselectedQuizId, quizList]);
+  }, [preselectedQuizId, preselectedChallengeCode, quizList]);
 
   const startQuiz = (quiz: QuizType) => {
     if (!quiz || !quiz.questions || quiz.questions.length === 0) {
@@ -81,6 +132,17 @@ export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
     if (activeQuiz && currentIdx < activeQuiz.questions.length - 1) {
       setCurrentIdx(prev => prev + 1);
     } else {
+      if (activeQuiz) {
+        recordQuizAttempt({
+          quizId: activeQuiz.id,
+          quizTitle: activeQuiz.title,
+          category: activeQuiz.category,
+          mode: 'standard',
+          correctAnswers: score,
+          totalQuestions: activeQuiz.questions.length,
+          difficulty: activeQuiz.difficulty,
+        });
+      }
       setShowResults(true);
     }
   };
@@ -128,20 +190,32 @@ export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
             <p className="text-xs sm:text-sm text-text-sec max-w-xl mx-auto leading-relaxed">
               {t.quizSectionSubtitle}
             </p>
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowHowToPlay(true)}
+                className="min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-gold-main/40 text-gold-light text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span>
+                  {lang === 'ar' ? 'كيف تلعب' : lang === 'en' ? 'How to Play' : 'Comment jouer'}
+                </span>
+              </button>
+            </div>
           </div>
         </section>
       )}
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className={`${!activeQuiz && (quizMode === 'stats' || quizMode === 'leaderboard' || quizMode === 'challenge') ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-4 sm:px-6 lg:px-8 py-8 transition-all`}>
         
-        {/* MODE SELECTOR (Standard vs Kids Academy) */}
+        {/* MODE SELECTOR (Standard vs Kids Academy vs Friendly Challenge vs Statistics vs Leaderboard) */}
         {!activeQuiz && (
           <div className="flex justify-center mb-8">
-            <div className={`inline-flex p-1.5 bg-white border border-gray-100 rounded-2xl shadow-sm gap-2 ${isAr ? 'flex-row-reverse' : ''}`}>
+            <div className={`inline-flex flex-wrap justify-center p-1.5 bg-white border border-gray-100 rounded-2xl shadow-sm gap-1.5 sm:gap-2 ${isAr ? 'flex-row-reverse' : ''}`}>
               <button
                 type="button"
                 onClick={() => setQuizMode('standard')}
-                className={`px-4 sm:px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
                   quizMode === 'standard'
                     ? 'bg-ink text-gold-main shadow-sm'
                     : 'text-text-sec hover:text-ink'
@@ -154,14 +228,60 @@ export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
               <button
                 type="button"
                 onClick={() => setQuizMode('kids')}
-                className={`px-4 sm:px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 cursor-pointer ${
+                className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
                   quizMode === 'kids'
                     ? 'bg-gradient-to-r from-emerald-main to-emerald-med text-white shadow-sm ring-2 ring-emerald-main/20'
                     : 'text-emerald-med hover:text-emerald-main font-semibold'
                 }`}
               >
                 <span>🌟</span>
-                <span>{lang === 'ar' ? 'واحة الأطفال والبراعم (شارات)' : lang === 'en' ? 'Kids Academy (Badges & Stars)' : 'Espace Enfants (Badges & Étoiles)'}</span>
+                <span>{lang === 'ar' ? 'واحة الأطفال والبراعم' : lang === 'en' ? 'Kids Academy' : 'Espace Enfants'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setQuizMode('challenge')}
+                className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                  quizMode === 'challenge'
+                    ? 'bg-emerald-main text-white shadow-sm'
+                    : 'text-text-sec hover:text-ink'
+                }`}
+              >
+                <Users className="w-4 h-4 shrink-0" />
+                <span>
+                  {lang === 'ar' ? 'تحدي الأصدقاء' : lang === 'en' ? 'Friendly Challenge' : 'Défi Amical'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setQuizMode('stats')}
+                className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                  quizMode === 'stats'
+                    ? 'bg-ink text-gold-light shadow-sm'
+                    : 'text-text-sec hover:text-ink'
+                }`}
+              >
+                <BarChart3 className="w-4 h-4 shrink-0" />
+                <span>
+                  {lang === 'ar' ? 'إحصائياتي' : lang === 'en' ? 'Quiz Statistics' : 'Statistiques'}
+                  {attemptCount > 0 ? ` · ${attemptCount}` : ''}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setQuizMode('leaderboard')}
+                className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                  quizMode === 'leaderboard'
+                    ? 'bg-ink text-gold-light shadow-sm'
+                    : 'text-text-sec hover:text-ink'
+                }`}
+              >
+                <Trophy className="w-4 h-4 shrink-0" />
+                <span>
+                  {lang === 'ar' ? 'لوحة المتصدرين' : lang === 'en' ? 'Global Leaderboard' : 'Classement Global'}
+                </span>
               </button>
             </div>
           </div>
@@ -172,10 +292,11 @@ export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
           <div>
             
             {/* Upper game header */}
-            <div className="flex justify-between items-center mb-6">
+            <div className="flex flex-wrap justify-between items-center gap-2 mb-6">
               <button
+                type="button"
                 onClick={exitQuizGame}
-                className={`py-2 px-3.5 bg-white border border-gray-100 hover:border-gold-main/30 rounded-xl text-xs sm:text-sm font-bold text-emerald-med flex items-center gap-1.5 shadow-sm ${
+                className={`min-h-[44px] py-2 px-3.5 bg-white border border-gray-100 hover:border-gold-main/30 rounded-xl text-xs sm:text-sm font-bold text-emerald-med flex items-center gap-1.5 shadow-sm cursor-pointer ${
                   isAr ? 'flex-row-reverse' : ''
                 }`}
               >
@@ -183,9 +304,22 @@ export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
                 <span>{lang === 'fr' ? 'Quitter' : lang === 'en' ? 'Exit' : 'الخروج والقائمة'}</span>
               </button>
 
-              <span className="text-xs font-serif font-bold text-ink uppercase bg-gold-main/15 px-3 py-1 rounded-full">
-                {activeQuiz.title[lang]}
-              </span>
+              <div className={`flex items-center gap-2 ${isAr ? 'flex-row-reverse' : ''}`}>
+                <span className="text-xs font-serif font-bold text-ink uppercase bg-gold-main/15 px-3 py-1.5 rounded-lg">
+                  {activeQuiz.title[lang]}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowHowToPlay(true)}
+                  aria-label={lang === 'ar' ? 'كيف تلعب' : lang === 'en' ? 'How to Play' : 'Comment jouer'}
+                  className="min-h-[44px] py-2 px-3 bg-white border border-gray-100 hover:border-gold-main/40 rounded-xl text-xs font-bold text-ink flex items-center gap-1.5 shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <HelpCircle className="w-4 h-4 text-gold-dark shrink-0" />
+                  <span className="hidden sm:inline">
+                    {lang === 'ar' ? 'كيف تلعب' : lang === 'en' ? 'How to Play' : 'Comment jouer'}
+                  </span>
+                </button>
+              </div>
             </div>
 
             {showResults ? (
@@ -271,7 +405,7 @@ export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
                   </div>
 
                   {/* Action Buttons */}
-                  <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+                  <div className="flex flex-col sm:flex-row flex-wrap gap-3 justify-center pt-2">
                     <button
                       type="button"
                       onClick={restartActiveQuiz}
@@ -279,6 +413,30 @@ export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
                     >
                       <RotateCcw className="w-4 h-4" />
                       <span>{t.quizRestart}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveQuiz(null);
+                        setShowResults(false);
+                        setQuizMode('stats');
+                      }}
+                      className="px-6 py-3 bg-emerald-main hover:bg-emerald-med text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                    >
+                      <BarChart3 className="w-4 h-4" />
+                      <span>{lang === 'fr' ? 'Voir mes statistiques' : lang === 'en' ? 'View Statistics' : 'عرض إحصائياتي'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveQuiz(null);
+                        setShowResults(false);
+                        setQuizMode('leaderboard');
+                      }}
+                      className="px-6 py-3 bg-ink hover:opacity-90 text-gold-light font-bold text-sm rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                    >
+                      <Trophy className="w-4 h-4" />
+                      <span>{lang === 'fr' ? 'Voir le classement' : lang === 'en' ? 'Global Leaderboard' : 'لوحة المتصدرين'}</span>
                     </button>
                     <button
                       type="button"
@@ -396,6 +554,25 @@ export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
         ) : quizMode === 'kids' ? (
           /* KIDS ISLAMIC ACADEMY INTERACTIVE MODULES & BADGES */
           <KidsQuizSystem lang={lang} />
+        ) : quizMode === 'challenge' ? (
+          /* REAL-TIME FRIENDLY CHALLENGE ARENA (FIRESTORE) */
+          <FriendlyChallengeArena
+            lang={lang}
+            quizList={quizList}
+            initialChallengeCode={preselectedChallengeCode}
+          />
+        ) : quizMode === 'stats' ? (
+          /* QUIZ STATISTICS & IMPROVEMENT TRENDS DASHBOARD */
+          <QuizStatisticsDashboard
+            lang={lang}
+            onStartQuiz={(targetMode) => setQuizMode(targetMode ?? 'standard')}
+          />
+        ) : quizMode === 'leaderboard' ? (
+          /* GLOBAL LEADERBOARD RANKINGS */
+          <QuizLeaderboard
+            lang={lang}
+            onStartQuiz={(targetMode) => setQuizMode(targetMode ?? 'standard')}
+          />
         ) : (
           /* STANDARD QUIZ DISCOVERING LIST GRID */
           <div className="space-y-8">
@@ -465,6 +642,18 @@ export default function Quiz({ lang, preselectedQuizId }: QuizProps) {
         )}
 
       </div>
+
+      <QuizHowToPlayModal
+        isOpen={showHowToPlay}
+        onClose={() => setShowHowToPlay(false)}
+        lang={lang}
+        onJumpToMode={(mode) => {
+          setShowHowToPlay(false);
+          setActiveQuiz(null);
+          setShowResults(false);
+          setQuizMode(mode);
+        }}
+      />
 
     </div>
   );

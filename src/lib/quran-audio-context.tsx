@@ -61,6 +61,8 @@ export interface ListeningHistoryItem {
   reciterName: string;
   reciterLocalName?: string;
   timestamp: number;
+  lastPosition?: number;
+  duration?: number;
 }
 
 export interface QuranAudioContextType {
@@ -71,6 +73,7 @@ export interface QuranAudioContextType {
   isLoading: boolean;
   currentTime: number;
   duration: number;
+  bufferedTime: number;
   volume: number;
   isMuted: boolean;
   isLooping: boolean;
@@ -84,6 +87,7 @@ export interface QuranAudioContextType {
   favoriteAyahs: FavoriteAyah[];
   toggleFavoriteSurah: (surahNumber: number) => void;
   isFavoriteSurah: (surahNumber: number) => boolean;
+  clearFavoriteSurahs: () => void;
   toggleFavoriteAyah: (ayah: {
     surahNumber: number;
     ayahNumber: number;
@@ -95,20 +99,21 @@ export interface QuranAudioContextType {
   isFavoriteAyah: (surahNumber: number, ayahNumber: number) => boolean;
   clearAllFavorites: () => void;
 
-  // Listening History (persisted via localStorage)
+  // Listening History (persisted via localStorage, max 5 surahs)
   listeningHistory: ListeningHistoryItem[];
-  addToHistory: (surah: Surah, reciter?: Reciter) => void;
+  addToHistory: (surah: Surah, reciter?: Reciter, initialPosition?: number) => void;
   clearHistory: () => void;
   removeFromHistory: (surahNumber: number) => void;
 
   // Controls
-  playSurah: (surah: Surah, reciter?: Reciter) => void;
+  playSurah: (surah: Surah, reciter?: Reciter, startAtSeconds?: number) => void;
   togglePlay: () => void;
   pause: () => void;
   resume: () => void;
   nextSurah: () => void;
   prevSurah: () => void;
   seekTo: (seconds: number) => void;
+  skipBy: (deltaSeconds: number) => void;
   setVolume: (val: number) => void;
   toggleMute: () => void;
   toggleLoop: () => void;
@@ -134,6 +139,7 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [bufferedTime, setBufferedTime] = useState(0);
   const [volume, setVolumeState] = useState(0.85);
   const [isMuted, setIsMuted] = useState(false);
   const [isLooping, setIsLooping] = useState(false);
@@ -146,12 +152,20 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
   const STORAGE_KEY_SURAHS = 'quran_favorite_surahs_v1';
   const STORAGE_KEY_AYAHS = 'quran_favorite_ayahs_v1';
 
+  const sanitizeFavoriteSurahs = (value: unknown): number[] | null => {
+    if (!Array.isArray(value)) return null;
+    const valid = value.filter(
+      (n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 114
+    );
+    return Array.from(new Set(valid));
+  };
+
   const [favoriteSurahs, setFavoriteSurahs] = useState<number[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_SURAHS);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
+      if (raw !== null) {
+        const parsed = sanitizeFavoriteSurahs(JSON.parse(raw));
+        if (parsed !== null) return parsed;
       }
     } catch (e) {
       console.warn('Failed to parse favorite surahs from localStorage:', e);
@@ -189,6 +203,34 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
       console.warn('Failed to save favorite surahs to localStorage:', e);
     }
   }, [favoriteSurahs]);
+
+  // Keep favorite surahs & listening history synchronized across browser tabs
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.newValue === null) return;
+      if (event.key === STORAGE_KEY_SURAHS) {
+        try {
+          const parsed = sanitizeFavoriteSurahs(JSON.parse(event.newValue));
+          if (parsed !== null) {
+            setFavoriteSurahs(parsed);
+          }
+        } catch (e) {
+          console.warn('Failed to sync favorite surahs from storage event:', e);
+        }
+      } else if (event.key === STORAGE_KEY_HISTORY) {
+        try {
+          const parsed = sanitizeListeningHistory(JSON.parse(event.newValue));
+          if (parsed !== null) {
+            setListeningHistory(parsed);
+          }
+        } catch (e) {
+          console.warn('Failed to sync listening history from storage event:', e);
+        }
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
 
   useEffect(() => {
     try {
@@ -246,13 +288,105 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
     );
   }, [favoriteAyahs]);
 
+  const clearFavoriteSurahs = useCallback(() => {
+    setFavoriteSurahs([]);
+  }, []);
+
   const clearAllFavorites = useCallback(() => {
     setFavoriteSurahs([]);
     setFavoriteAyahs([]);
   }, []);
 
-  // Listening History persisted via localStorage
+  // Listening History persisted via localStorage (last 5 listened surahs)
   const STORAGE_KEY_HISTORY = 'quran_listening_history_v1';
+  const MAX_HISTORY_ITEMS = 5;
+
+  const sanitizeListeningHistory = (value: unknown): ListeningHistoryItem[] | null => {
+    if (!Array.isArray(value)) return null;
+    const seen = new Set<number>();
+    const sanitized: ListeningHistoryItem[] = [];
+
+    for (const rawItem of value) {
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      const item = rawItem as Partial<ListeningHistoryItem>;
+      if (
+        typeof item.surahNumber !== 'number' ||
+        !Number.isInteger(item.surahNumber) ||
+        item.surahNumber < 1 ||
+        item.surahNumber > 114 ||
+        seen.has(item.surahNumber)
+      ) {
+        continue;
+      }
+
+      const catalogSurah = all114Surahs.find((s) => s.number === item.surahNumber);
+      const surahName =
+        typeof item.surahName === 'string' && item.surahName.trim()
+          ? item.surahName
+          : catalogSurah?.englishName || `Surah ${item.surahNumber}`;
+      const surahNameArabic =
+        typeof item.surahNameArabic === 'string' && item.surahNameArabic.trim()
+          ? item.surahNameArabic
+          : catalogSurah?.name || '';
+      const frenchName =
+        typeof item.frenchName === 'string' && item.frenchName.trim()
+          ? item.frenchName
+          : catalogSurah?.frenchName || surahName;
+      const numberOfAyahs =
+        typeof item.numberOfAyahs === 'number' && item.numberOfAyahs > 0
+          ? item.numberOfAyahs
+          : catalogSurah?.numberOfAyahs || 7;
+      const revelationType: 'Meccan' | 'Medinan' =
+        item.revelationType === 'Medinan' || item.revelationType === 'Meccan'
+          ? item.revelationType
+          : catalogSurah?.revelationType || 'Meccan';
+      const reciterId =
+        typeof item.reciterId === 'string' && item.reciterId.trim()
+          ? item.reciterId
+          : 'ali-djabir';
+      const reciterName =
+        typeof item.reciterName === 'string' && item.reciterName.trim()
+          ? item.reciterName
+          : 'Cheikh Ali Djabir';
+      const timestamp =
+        typeof item.timestamp === 'number' && Number.isFinite(item.timestamp)
+          ? item.timestamp
+          : Date.now();
+      const lastPosition =
+        typeof item.lastPosition === 'number' &&
+        Number.isFinite(item.lastPosition) &&
+        item.lastPosition >= 0
+          ? Math.floor(item.lastPosition)
+          : undefined;
+      const itemDuration =
+        typeof item.duration === 'number' &&
+        Number.isFinite(item.duration) &&
+        item.duration > 0
+          ? Math.floor(item.duration)
+          : undefined;
+
+      seen.add(item.surahNumber);
+      sanitized.push({
+        surahNumber: item.surahNumber,
+        surahName,
+        surahNameArabic,
+        frenchName,
+        numberOfAyahs,
+        revelationType,
+        reciterId,
+        reciterName,
+        reciterLocalName:
+          typeof item.reciterLocalName === 'string' ? item.reciterLocalName : undefined,
+        timestamp,
+        ...(lastPosition !== undefined ? { lastPosition } : {}),
+        ...(itemDuration !== undefined ? { duration: itemDuration } : {})
+      });
+
+      if (sanitized.length >= MAX_HISTORY_ITEMS) break;
+    }
+
+    return sanitized;
+  };
 
   const defaultListeningHistory: ListeningHistoryItem[] = [
     {
@@ -320,9 +454,9 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
   const [listeningHistory, setListeningHistory] = useState<ListeningHistoryItem[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY_HISTORY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      if (raw !== null) {
+        const parsed = sanitizeListeningHistory(JSON.parse(raw));
+        if (parsed !== null) return parsed;
       }
     } catch (e) {
       console.warn('Failed to parse listening history from localStorage:', e);
@@ -332,31 +466,75 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(listeningHistory));
+      localStorage.setItem(
+        STORAGE_KEY_HISTORY,
+        JSON.stringify(listeningHistory.slice(0, MAX_HISTORY_ITEMS))
+      );
     } catch (e) {
       console.warn('Failed to save listening history to localStorage:', e);
     }
   }, [listeningHistory]);
 
-  const addToHistory = useCallback((surah: Surah, reciter?: Reciter) => {
-    const targetReciter = reciter || currentReciter;
-    setListeningHistory(prev => {
-      const filtered = prev.filter(item => item.surahNumber !== surah.number);
-      const newItem: ListeningHistoryItem = {
-        surahNumber: surah.number,
-        surahName: surah.englishName,
-        surahNameArabic: surah.name,
-        frenchName: surah.frenchName || surah.englishName,
-        numberOfAyahs: surah.numberOfAyahs,
-        revelationType: surah.revelationType,
-        reciterId: targetReciter.id,
-        reciterName: targetReciter.name,
-        reciterLocalName: targetReciter.localName,
-        timestamp: Date.now()
-      };
-      return [newItem, ...filtered].slice(0, 20);
-    });
-  }, [currentReciter]);
+  const updateHistoryProgress = useCallback(
+    (surahNumber: number, position: number, trackDuration?: number) => {
+      if (!Number.isFinite(position) || position < 0) return;
+      const flooredPos = Math.floor(position);
+      const flooredDur =
+        typeof trackDuration === 'number' && Number.isFinite(trackDuration) && trackDuration > 0
+          ? Math.floor(trackDuration)
+          : undefined;
+
+      setListeningHistory((prev) => {
+        const idx = prev.findIndex((item) => item.surahNumber === surahNumber);
+        if (idx === -1) return prev;
+        const current = prev[idx];
+        const nextDur = flooredDur ?? current.duration;
+        if (current.lastPosition === flooredPos && current.duration === nextDur) {
+          return prev;
+        }
+        const updated = [...prev];
+        updated[idx] = {
+          ...current,
+          lastPosition: flooredPos,
+          ...(nextDur !== undefined ? { duration: nextDur } : {})
+        };
+        return updated;
+      });
+    },
+    []
+  );
+
+  const addToHistory = useCallback(
+    (surah: Surah, reciter?: Reciter, initialPosition?: number) => {
+      const targetReciter = reciter || currentReciter;
+      setListeningHistory((prev) => {
+        const existing = prev.find((item) => item.surahNumber === surah.number);
+        const filtered = prev.filter((item) => item.surahNumber !== surah.number);
+        const resolvedPosition =
+          typeof initialPosition === 'number' && Number.isFinite(initialPosition) && initialPosition >= 0
+            ? Math.floor(initialPosition)
+            : 0;
+        const newItem: ListeningHistoryItem = {
+          surahNumber: surah.number,
+          surahName: surah.englishName,
+          surahNameArabic: surah.name,
+          frenchName: surah.frenchName || surah.englishName,
+          numberOfAyahs: surah.numberOfAyahs,
+          revelationType: surah.revelationType,
+          reciterId: targetReciter.id,
+          reciterName: targetReciter.name,
+          reciterLocalName: targetReciter.localName,
+          timestamp: Date.now(),
+          lastPosition: resolvedPosition,
+          ...(existing?.reciterId === targetReciter.id && existing.duration
+            ? { duration: existing.duration }
+            : {})
+        };
+        return [newItem, ...filtered].slice(0, MAX_HISTORY_ITEMS);
+      });
+    },
+    [currentReciter]
+  );
 
   const clearHistory = useCallback(() => {
     setListeningHistory([]);
@@ -369,14 +547,31 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioErrorCountRef = useRef(0);
   const lastErrorTimestampRef = useRef(0);
+  const currentSurahRef = useRef<Surah>(currentSurah);
+  const currentReciterRef = useRef<Reciter>(currentReciter);
+  const pendingSeekRef = useRef<number | null>(null);
+  const lastProgressSavedSecRef = useRef<number>(-1);
 
-  // Helper format time mm:ss
+  useEffect(() => {
+    currentSurahRef.current = currentSurah;
+  }, [currentSurah]);
+
+  useEffect(() => {
+    currentReciterRef.current = currentReciter;
+  }, [currentReciter]);
+
+  // Helper format time mm:ss or h:mm:ss for long Surahs
   const formatTime = useCallback((seconds: number) => {
-    if (isNaN(seconds) || seconds < 0) return '00:00';
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
+    if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
+    const totalSeconds = Math.floor(seconds);
+    const hours = Math.floor(totalSeconds / 3600);
+    const mins = Math.floor((totalSeconds % 3600) / 60);
+    const secs = totalSeconds % 60;
     const formattedMins = mins < 10 ? `0${mins}` : `${mins}`;
     const formattedSecs = secs < 10 ? `0${secs}` : `${secs}`;
+    if (hours > 0) {
+      return `${hours}:${formattedMins}:${formattedSecs}`;
+    }
     return `${formattedMins}:${formattedSecs}`;
   }, []);
 
@@ -401,18 +596,82 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
     audio.preload = 'metadata';
     audioRef.current = audio;
 
+    const updateBuffered = () => {
+      if (!audio.buffered || audio.buffered.length === 0) {
+        setBufferedTime(0);
+        return;
+      }
+      const cur = audio.currentTime || 0;
+      let end = 0;
+      for (let i = 0; i < audio.buffered.length; i += 1) {
+        const start = audio.buffered.start(i);
+        const rangeEnd = audio.buffered.end(i);
+        if (cur >= start && cur <= rangeEnd) {
+          end = rangeEnd;
+          break;
+        }
+        if (rangeEnd > end) {
+          end = rangeEnd;
+        }
+      }
+      setBufferedTime(Number.isFinite(end) ? end : 0);
+    };
+
+    const applyPendingSeekIfReady = () => {
+      if (pendingSeekRef.current === null) return;
+      const trackDur = Number.isFinite(audio.duration) ? audio.duration : 0;
+      if (trackDur <= 0) return;
+      const target = Math.max(0, Math.min(Math.max(0, trackDur - 1), pendingSeekRef.current));
+      pendingSeekRef.current = null;
+      audio.currentTime = target;
+      setCurrentTime(target);
+      lastProgressSavedSecRef.current = Math.floor(target);
+    };
+
     const onTimeUpdate = () => {
-      setCurrentTime(audio.currentTime);
+      const cur = audio.currentTime;
+      setCurrentTime(cur);
+      updateBuffered();
+      const floored = Math.floor(cur);
+      if (floored > 0 && Math.abs(floored - lastProgressSavedSecRef.current) >= 5) {
+        lastProgressSavedSecRef.current = floored;
+        const trackDur = Number.isFinite(audio.duration) ? audio.duration : 0;
+        updateHistoryProgress(currentSurahRef.current.number, cur, trackDur);
+      }
     };
 
     const onDurationChange = () => {
-      setDuration(audio.duration || 0);
+      const nextDuration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      setDuration(nextDuration);
+      updateBuffered();
       setIsLoading(false);
+      applyPendingSeekIfReady();
+      if (nextDuration > 0) {
+        updateHistoryProgress(
+          currentSurahRef.current.number,
+          audio.currentTime || 0,
+          nextDuration
+        );
+      }
     };
 
     const onLoadedMetadata = () => {
-      setDuration(audio.duration || 0);
+      const nextDuration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      setDuration(nextDuration);
+      updateBuffered();
       setIsLoading(false);
+      applyPendingSeekIfReady();
+      if (nextDuration > 0) {
+        updateHistoryProgress(
+          currentSurahRef.current.number,
+          audio.currentTime || 0,
+          nextDuration
+        );
+      }
+    };
+
+    const onProgress = () => {
+      updateBuffered();
     };
 
     const onWaiting = () => {
@@ -422,13 +681,22 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
     const onPlaying = () => {
       setIsLoading(false);
       setIsPlaying(true);
+      applyPendingSeekIfReady();
     };
 
     const onPause = () => {
       setIsPlaying(false);
+      const cur = audio.currentTime;
+      const trackDur = Number.isFinite(audio.duration) ? audio.duration : 0;
+      if (Number.isFinite(cur) && cur > 0) {
+        lastProgressSavedSecRef.current = Math.floor(cur);
+        updateHistoryProgress(currentSurahRef.current.number, cur, trackDur);
+      }
     };
 
     const onEnded = () => {
+      const trackDur = Number.isFinite(audio.duration) ? audio.duration : 0;
+      updateHistoryProgress(currentSurahRef.current.number, 0, trackDur);
       if (audio.loop) {
         audio.currentTime = 0;
         audio.play().catch(() => {});
@@ -446,6 +714,7 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('durationchange', onDurationChange);
     audio.addEventListener('loadedmetadata', onLoadedMetadata);
+    audio.addEventListener('progress', onProgress);
     audio.addEventListener('waiting', onWaiting);
     audio.addEventListener('playing', onPlaying);
     audio.addEventListener('pause', onPause);
@@ -457,6 +726,7 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
       audio.removeEventListener('timeupdate', onTimeUpdate);
       audio.removeEventListener('durationchange', onDurationChange);
       audio.removeEventListener('loadedmetadata', onLoadedMetadata);
+      audio.removeEventListener('progress', onProgress);
       audio.removeEventListener('waiting', onWaiting);
       audio.removeEventListener('playing', onPlaying);
       audio.removeEventListener('pause', onPause);
@@ -506,19 +776,43 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
     }
   };
 
-  // Play a specific Surah
-  const playSurah = (surah: Surah, reciter?: Reciter) => {
+  // Play a specific Surah (optionally resuming at startAtSeconds)
+  const playSurah = (surah: Surah, reciter?: Reciter, startAtSeconds?: number) => {
     const targetReciter = reciter || currentReciter;
-    setCurrentSurah(surah);
-    if (reciter) setCurrentReciter(reciter);
 
-    // Persist to listening history
-    addToHistory(surah, targetReciter);
+    // Persist outgoing Surah progress before switching tracks
+    if (audioRef.current && audioRef.current.src && currentSurahRef.current.number !== surah.number) {
+      const prevTime = audioRef.current.currentTime;
+      const prevDur = Number.isFinite(audioRef.current.duration) ? audioRef.current.duration : 0;
+      if (Number.isFinite(prevTime) && prevTime > 1) {
+        updateHistoryProgress(currentSurahRef.current.number, prevTime, prevDur);
+      }
+    }
+
+    const validStart =
+      typeof startAtSeconds === 'number' && Number.isFinite(startAtSeconds) && startAtSeconds > 0
+        ? Math.floor(startAtSeconds)
+        : 0;
+
+    setCurrentSurah(surah);
+    currentSurahRef.current = surah;
+    if (reciter) {
+      setCurrentReciter(reciter);
+      currentReciterRef.current = reciter;
+    }
+
+    // Persist to listening history (max 5 most recent surahs in localStorage)
+    addToHistory(surah, targetReciter, validStart);
 
     setIsPlayerVisible(true);
     setIsMinimized(false);
     setIsLoading(true);
+    setCurrentTime(validStart);
+    setDuration(0);
+    setBufferedTime(0);
     audioErrorCountRef.current = 0;
+    pendingSeekRef.current = validStart > 0 ? validStart : null;
+    lastProgressSavedSecRef.current = validStart;
 
     const url = computeAudioUrl(surah.number, targetReciter.id);
     if (audioRef.current) {
@@ -606,10 +900,27 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
   };
 
   const seekTo = (seconds: number) => {
-    if (audioRef.current) {
-      audioRef.current.currentTime = seconds;
-      setCurrentTime(seconds);
-    }
+    if (!audioRef.current || !Number.isFinite(seconds)) return;
+    const maxDuration =
+      Number.isFinite(audioRef.current.duration) && audioRef.current.duration > 0
+        ? audioRef.current.duration
+        : duration;
+    const clamped =
+      maxDuration > 0
+        ? Math.max(0, Math.min(maxDuration, seconds))
+        : Math.max(0, seconds);
+    audioRef.current.currentTime = clamped;
+    setCurrentTime(clamped);
+    lastProgressSavedSecRef.current = Math.floor(clamped);
+    updateHistoryProgress(currentSurahRef.current.number, clamped, maxDuration);
+  };
+
+  const skipBy = (deltaSeconds: number) => {
+    if (!audioRef.current) return;
+    const base = Number.isFinite(audioRef.current.currentTime)
+      ? audioRef.current.currentTime
+      : currentTime;
+    seekTo(base + deltaSeconds);
   };
 
   const setVolume = (val: number) => {
@@ -677,6 +988,7 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
         isLoading,
         currentTime,
         duration,
+        bufferedTime,
         volume,
         isMuted,
         isLooping,
@@ -690,6 +1002,7 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
         favoriteAyahs,
         toggleFavoriteSurah,
         isFavoriteSurah,
+        clearFavoriteSurahs,
         toggleFavoriteAyah,
         isFavoriteAyah,
         clearAllFavorites,
@@ -707,6 +1020,7 @@ export const QuranAudioProvider: React.FC<{ children: ReactNode }> = ({ children
         nextSurah,
         prevSurah,
         seekTo,
+        skipBy,
         setVolume,
         toggleMute,
         toggleLoop,

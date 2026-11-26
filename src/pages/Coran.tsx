@@ -1,17 +1,42 @@
-import { useState, useEffect, useRef, ChangeEvent } from 'react';
+import { Fragment, useState, useEffect, useRef, ChangeEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Search, Play, Pause, Square, SkipBack, SkipForward, Volume2, RotateCcw, VolumeX, Eye, BookOpen, Sparkles, Loader, Music, Heart } from 'lucide-react';
+import { Search, Play, Pause, Square, SkipBack, SkipForward, Volume2, RotateCcw, VolumeX, Eye, BookOpen, Sparkles, Loader, Music, Heart, Languages } from 'lucide-react';
 import { Language, Reciter, Surah } from '../types';
 import { translations } from '../data/translations';
 import { all114Surahs as surahs } from '../data/all-114-surahs';
 import { useContentStore } from '../lib/content-store';
 import { useQuranAudio } from '../lib/quran-audio-context';
+import { saveLastReadSurah } from '../lib/reading-progress';
 import AudioProgressBar from '../components/AudioProgressBar';
+import QuranLexiconPanel, { LexiconWordSelection } from '../components/QuranLexiconPanel';
 
 interface CoranProps {
   lang: Language;
   preselectedReciterId?: string | null;
   preselectedSurahNumber?: number | string | null;
+}
+
+const ARABIC_LETTER_REGEX = /[\u0621-\u064A\u0671-\u06D3]/;
+
+interface VerseToken {
+  text: string;
+  isClickable: boolean;
+  wordIndex: number;
+}
+
+function tokenizeArabicVerse(verseText: string): { tokens: VerseToken[]; clickableWords: string[] } {
+  const rawParts = verseText.trim().split(/\s+/).filter(Boolean);
+  const clickableWords: string[] = [];
+  const tokens: VerseToken[] = rawParts.map((part) => {
+    const isClickable = ARABIC_LETTER_REGEX.test(part);
+    if (isClickable) {
+      const wordIndex = clickableWords.length;
+      clickableWords.push(part);
+      return { text: part, isClickable: true, wordIndex };
+    }
+    return { text: part, isClickable: false, wordIndex: -1 };
+  });
+  return { tokens, clickableWords };
 }
 
 const everyAyahFolders: Record<string, string> = {
@@ -66,11 +91,29 @@ export default function Coran({ lang, preselectedReciterId, preselectedSurahNumb
   const t = translations[lang];
   const isAr = lang === 'ar';
 
-  // State
-  const [selectedReciter, setSelectedReciter] = useState<Reciter>(
-    reciters.find(r => r.id === 'ali-djabir') || reciters[0] || { id: 'ali-djabir', name: 'Sheikh Ali Djabir', apiCode: 'ar.alijaber', initials: 'AD' }
-  );
-  const [selectedSurah, setSelectedSurah] = useState<Surah>(surahs[0]);
+  // State (lazily honors deep-linked reciter & surah on initial mount)
+  const [selectedReciter, setSelectedReciter] = useState<Reciter>(() => {
+    if (preselectedReciterId) {
+      const preMatch = reciters.find(r => r.id === preselectedReciterId);
+      if (preMatch) return preMatch;
+    }
+    return (
+      reciters.find(r => r.id === 'ali-djabir') ||
+      reciters[0] ||
+      { id: 'ali-djabir', name: 'Sheikh Ali Djabir', apiCode: 'ar.alijaber', initials: 'AD' }
+    );
+  });
+  const [selectedSurah, setSelectedSurah] = useState<Surah>(() => {
+    if (preselectedSurahNumber) {
+      const num =
+        typeof preselectedSurahNumber === 'string'
+          ? parseInt(preselectedSurahNumber, 10)
+          : preselectedSurahNumber;
+      const preSurah = surahs.find(s => s.number === num);
+      if (preSurah) return preSurah;
+    }
+    return surahs[0];
+  });
   const [searchTerm, setSearchTerm] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'Meccan' | 'Medinan' | 'favorites'>('all');
   const [onlyFavoriteAyahs, setOnlyFavoriteAyahs] = useState<boolean>(false);
@@ -98,6 +141,8 @@ export default function Coran({ lang, preselectedReciterId, preselectedSurahNumb
   const [arabicFontSize, setArabicFontSize] = useState<number>(24);
   const [translationFontSize, setTranslationFontSize] = useState<number>(14);
   const [ayahSearchTerm, setAyahSearchTerm] = useState<string>('');
+  const [lexiconEnabled, setLexiconEnabled] = useState<boolean>(true);
+  const [lexiconSelection, setLexiconSelection] = useState<LexiconWordSelection | null>(null);
 
   // References
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -116,6 +161,11 @@ export default function Coran({ lang, preselectedReciterId, preselectedSurahNumb
       if (sMatch) setSelectedSurah(sMatch);
     }
   }, [preselectedReciterId, preselectedSurahNumber, reciters]);
+
+  // Persist last consulted Surah to localStorage for "Continuer ma lecture"
+  useEffect(() => {
+    saveLastReadSurah(selectedSurah, selectedReciter);
+  }, [selectedSurah, selectedReciter]);
 
   // Load verses when chosen Surah or selectedReciter changes
   useEffect(() => {
@@ -174,10 +224,11 @@ export default function Coran({ lang, preselectedReciterId, preselectedSurahNumb
     };
   }, [selectedSurah, selectedReciter]);
  
-  // Reset active ayah when Surah changes
+  // Reset active ayah and lexicon selection when Surah changes
   useEffect(() => {
     setCurrentPlayingAyahIndex(audioMode === 'ayah' ? 0 : null);
     setIsPlaying(false);
+    setLexiconSelection(null);
     if (audioRef.current) {
       audioRef.current.pause();
     }
@@ -1027,6 +1078,53 @@ export default function Coran({ lang, preselectedReciterId, preselectedSurahNumb
                     <span>{onlyFavoriteAyahs ? (lang === 'ar' ? 'المفضلة فقط' : 'Favoris seulement') : (lang === 'ar' ? 'الآيات المفضلة' : 'Versets favoris')}</span>
                   </button>
                 </div>
+
+                {/* Interactive Arabic Word Lexicon Toggle & Hint */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-cream-sec/60 text-xs font-sans">
+                  <div className="flex items-center gap-2 text-emerald-dark">
+                    <span className="w-6 h-6 rounded-lg bg-emerald-main/10 border border-emerald-main/20 flex items-center justify-center shrink-0">
+                      <Languages className="w-3.5 h-3.5 text-emerald-main" />
+                    </span>
+                    <span className="text-[11px] text-text-sec leading-snug">
+                      {lang === 'ar'
+                        ? 'المعجم التفاعلي: انقر على أي كلمة عربية في الآيات لعرض ترجمتها وجذرها وتعريفها السياقي.'
+                        : lang === 'en'
+                          ? 'Interactive Lexicon: click any Arabic word in a verse to view its translation, root, and contextual definition.'
+                          : 'Lexique interactif : cliquez sur un mot arabe dans un verset pour découvrir sa traduction, sa racine et sa définition contextuelle.'}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLexiconEnabled((prev) => {
+                        if (prev) setLexiconSelection(null);
+                        return !prev;
+                      });
+                    }}
+                    aria-pressed={lexiconEnabled}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0 border ${
+                      lexiconEnabled
+                        ? 'bg-emerald-main text-white border-emerald-main shadow-sm'
+                        : 'bg-white text-stone-500 border-gray-200 hover:text-ink'
+                    }`}
+                  >
+                    <Languages className="w-3.5 h-3.5" />
+                    <span>
+                      {lexiconEnabled
+                        ? lang === 'ar'
+                          ? 'المعجم مفعل'
+                          : lang === 'en'
+                            ? 'Lexicon On'
+                            : 'Lexique activé'
+                        : lang === 'ar'
+                          ? 'المعجم متوقف'
+                          : lang === 'en'
+                            ? 'Lexicon Off'
+                            : 'Lexique désactivé'}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               {/* Bismillah for except Surah Al-Tawbah */}
@@ -1148,17 +1246,78 @@ export default function Coran({ lang, preselectedReciterId, preselectedSurahNumb
                             )}
                           </div>
 
-                          {/* Arabic Verse on the Right */}
+                          {/* Arabic Verse on the Right (with interactive clickable lexicon words) */}
                           <div className="text-right flex-grow" dir="rtl">
-                            <span className="inline-flex w-7 h-7 rounded-full bg-cream-sec text-ink font-mono text-[10px] items-center justify-center font-bold mr-3 shadow-inner">
+                            <span className="inline-flex w-7 h-7 rounded-full bg-cream-sec text-ink font-mono text-[10px] items-center justify-center font-bold mr-3 shadow-inner align-middle">
                               {ayah.number}
                             </span>
-                            <p 
-                              className="font-amiri text-ink leading-relaxed inline"
-                              style={{ fontSize: `${arabicFontSize}px` }}
-                            >
-                              {ayah.text}
-                            </p>
+                            {lexiconEnabled ? (
+                              <p
+                                className="font-amiri text-ink leading-[2.15] inline"
+                                style={{ fontSize: `${arabicFontSize}px` }}
+                              >
+                                {(() => {
+                                  const { tokens, clickableWords } = tokenizeArabicVerse(ayah.text);
+                                  const verseRefTranslation =
+                                    lang === 'en'
+                                      ? ayah.translationEn || ayah.translationFr
+                                      : ayah.translationFr || ayah.translationEn;
+                                  return tokens.map((token, idx) => {
+                                    const isWordSelected =
+                                      lexiconSelection?.surahNumber === selectedSurah.number &&
+                                      lexiconSelection?.ayahNumber === ayah.number &&
+                                      lexiconSelection?.wordIndex === token.wordIndex;
+                                    if (!token.isClickable) {
+                                      return (
+                                        <span key={idx} className="select-none mx-0.5 text-emerald-med/80">
+                                          {token.text}{' '}
+                                        </span>
+                                      );
+                                    }
+                                    return (
+                                      <Fragment key={idx}>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setLexiconSelection({
+                                              surahNumber: selectedSurah.number,
+                                              surahName: selectedSurah.englishName,
+                                              surahArabicName: selectedSurah.name,
+                                              ayahNumber: ayah.number,
+                                              verseArabic: ayah.text,
+                                              verseTranslation: verseRefTranslation,
+                                              words: clickableWords,
+                                              wordIndex: token.wordIndex,
+                                            })
+                                          }
+                                          className={`inline px-1 py-0.5 rounded-lg transition-all cursor-pointer font-amiri focus:outline-none focus-visible:ring-2 focus-visible:ring-gold-main ${
+                                            isWordSelected
+                                              ? 'bg-gold-main/30 text-emerald-main ring-1 ring-gold-main shadow-xs'
+                                              : 'hover:bg-gold-main/20 hover:text-emerald-main hover:underline decoration-gold-main/70 decoration-dotted underline-offset-4'
+                                          }`}
+                                          title={
+                                            lang === 'ar'
+                                              ? 'انقر لعرض المعنى السياقي في المعجم'
+                                              : lang === 'en'
+                                                ? 'Click for contextual lexicon definition'
+                                                : 'Cliquer pour la traduction et définition contextuelle'
+                                          }
+                                        >
+                                          {token.text}
+                                        </button>{' '}
+                                      </Fragment>
+                                    );
+                                  });
+                                })()}
+                              </p>
+                            ) : (
+                              <p
+                                className="font-amiri text-ink leading-relaxed inline"
+                                style={{ fontSize: `${arabicFontSize}px` }}
+                              >
+                                {ayah.text}
+                              </p>
+                            )}
                           </div>
                         </div>
 
@@ -1334,6 +1493,16 @@ export default function Coran({ lang, preselectedReciterId, preselectedSurahNumb
         </motion.div>
         )}
       </AnimatePresence>
+
+      {/* INTERACTIVE QURANIC ARABIC LEXICON DRAWER */}
+      <QuranLexiconPanel
+        lang={lang}
+        selection={lexiconSelection}
+        onClose={() => setLexiconSelection(null)}
+        onSelectWordIndex={(nextIndex) =>
+          setLexiconSelection((prev) => (prev ? { ...prev, wordIndex: nextIndex } : null))
+        }
+      />
 
     </div>
   );

@@ -1,6 +1,7 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer, collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { getMessaging, isSupported as isMessagingSupported, type Messaging } from 'firebase/messaging';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { AuditLog, UserRole } from '../types';
 
@@ -14,6 +15,19 @@ export const auth = getAuth(app);
 export const db = firebaseConfig.firestoreDatabaseId
   ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
   : getFirestore(app);
+
+let messagingInstancePromise: Promise<Messaging | null> | null = null;
+
+// Lazily resolve Firebase Cloud Messaging instance when supported by browser
+export function getFirebaseMessaging(): Promise<Messaging | null> {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (!messagingInstancePromise) {
+    messagingInstancePromise = isMessagingSupported()
+      .then((supported) => (supported ? getMessaging(app) : null))
+      .catch(() => null);
+  }
+  return messagingInstancePromise;
+}
 
 // Health check connection test as required by Firebase skill
 export async function testFirestoreConnection(): Promise<boolean> {

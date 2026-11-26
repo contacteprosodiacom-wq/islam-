@@ -7,4 +7,5 @@ coverage/
 .env*
 !.env.example
 .saspay-data/
+.push-data/
 
