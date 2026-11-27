@@ -3,6 +3,7 @@ import { Menu, X, Heart, ArrowRight, Lock } from 'lucide-react';
 import { Language, Route } from '../types';
 import { translations } from '../data/translations';
 import { useContentStore } from '../lib/content-store';
+import PWAInstallButton from './PWAInstallButton';
 
 interface NavbarProps {
   lang: Language;
@@ -177,6 +178,9 @@ export default function Navbar({ lang, onLangChange, currentRoute, onNavigate }:
             </button>
           </div>
 
+          {/* PWA Install Button (hidden automatically when already installed) */}
+          <PWAInstallButton lang={lang} variant="navbar" />
+
           {/* Admin shortcut button */}
           <button
             id="nav-admin-btn"
@@ -260,6 +264,12 @@ export default function Navbar({ lang, onLangChange, currentRoute, onNavigate }:
               <Lock className="w-4 h-4 text-gold-main" />
               <span>Espace Administration</span>
             </button>
+
+            <PWAInstallButton
+              lang={lang}
+              variant="mobile-drawer"
+              onActionComplete={() => setMobileMenuOpen(false)}
+            />
           </nav>
         </>
       )}

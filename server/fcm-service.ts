@@ -390,6 +390,8 @@ export async function sendFcmPushToToken(params: {
             notification: {
               title: params.title,
               body: params.body,
+              icon: '/prayer-push-icon.svg',
+              badge: '/prayer-push-icon.svg',
               tag: params.data?.tag || 'prayer-reminder-fcm',
               renotify: true,
             },
@@ -617,6 +619,65 @@ export async function broadcastFcmToActiveSubscribers(params: {
   }
 
   return { targeted: targets.length, sent, failed };
+}
+
+export function computeNextReminderForSubscription(
+  sub: Pick<
+    PushSubscriptionRecord,
+    'selectedCity' | 'calcMethod' | 'advanceMinutes' | 'timezoneOffsetMinutes' | 'prayers' | 'lang'
+  >,
+): {
+  prayerKey: PrayerKey;
+  prayerLabel: string;
+  prayerTime: string;
+  alertTime: string;
+  minutesRemaining: number;
+} | null {
+  const times = calculatePrayerTimesForCity(sub.selectedCity, sub.calcMethod);
+  const cityDefaultOffset = -(CITIES_META[sub.selectedCity]?.timezone ?? 0) * 60;
+  const offsetMin = Number.isFinite(sub.timezoneOffsetMinutes)
+    ? sub.timezoneOffsetMinutes
+    : cityDefaultOffset;
+  const localDate = new Date(Date.now() - offsetMin * 60_000);
+  const currentTotalMin = localDate.getUTCHours() * 60 + localDate.getUTCMinutes();
+
+  const keys: PrayerKey[] = ['fajr', 'chourouk', 'dhouhr', 'asr', 'maghrib', 'isha'];
+  let best: {
+    prayerKey: PrayerKey;
+    prayerLabel: string;
+    prayerTime: string;
+    alertTime: string;
+    minutesRemaining: number;
+  } | null = null;
+
+  for (const key of keys) {
+    if (!sub.prayers?.[key]) continue;
+    const [h, m] = times[key].split(':').map(Number);
+    const prayerMin = h * 60 + m;
+    const alertMin = (((prayerMin - sub.advanceMinutes) % 1440) + 1440) % 1440;
+    const diff =
+      alertMin <= currentTotalMin
+        ? 1440 - currentTotalMin + alertMin
+        : alertMin - currentTotalMin;
+    const ah = String(Math.floor(alertMin / 60)).padStart(2, '0');
+    const am = String(alertMin % 60).padStart(2, '0');
+
+    if (!best || diff < best.minutesRemaining) {
+      best = {
+        prayerKey: key,
+        prayerLabel: PRAYER_LABELS[key][sub.lang],
+        prayerTime: times[key],
+        alertTime: `${ah}:${am}`,
+        minutesRemaining: diff,
+      };
+    }
+  }
+
+  return best;
+}
+
+export function isPrayerPushSchedulerRunning(): boolean {
+  return Boolean(schedulerHandle);
 }
 
 export function startPrayerPushScheduler(): void {

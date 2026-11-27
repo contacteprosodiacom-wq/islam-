@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, FormEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, FormEvent } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import {
   Check,
   Plus,
@@ -7,10 +8,12 @@ import {
   Flame,
   ArrowUpRight,
   RotateCcw,
-  CheckCircle2,
+  Award,
   X,
+  Download,
 } from 'lucide-react';
 import { Language, Route } from '../types';
+import ExportStatsModal from './ExportStatsModal';
 import {
   DailyGoalsState,
   SpiritualGoalCategory,
@@ -45,6 +48,7 @@ const COPY: Record<
     todayLabel: string;
     completedLabel: string;
     addGoalBtn: string;
+    exportBtn: string;
     closeFormBtn: string;
     streakSingular: string;
     streakPlural: string;
@@ -72,6 +76,13 @@ const COPY: Record<
     doneWord: string;
     removeAria: string;
     toggleAria: string;
+    progressAria: (pct: number, done: number, total: number) => string;
+    stageEmpty: string;
+    stageStart: string;
+    stageHalfway: (remaining: number) => string;
+    stageComplete: string;
+    completeBadgeTitle: string;
+    completeBadgeMeta: (done: number, total: number) => string;
   }
 > = {
   en: {
@@ -79,13 +90,14 @@ const COPY: Record<
     todayLabel: 'Today',
     completedLabel: 'completed',
     addGoalBtn: 'Add goal',
+    exportBtn: 'Export',
     closeFormBtn: 'Close',
     streakSingular: 'day streak',
     streakPlural: 'days streak',
     streakStart: 'Start your streak today',
     weekLabel: 'Last 7 days',
-    allDoneTitle: 'All daily goals completed',
-    allDoneSub: 'May Allah accept your consistency and place barakah in your day.',
+    allDoneTitle: 'Māshā’Allāh — 100% of today’s goals completed',
+    allDoneSub: 'May Allah accept your consistency and place lasting barakah in your day.',
     hadithQuote: '“The most beloved deeds to Allah are the most consistent, even if they are small.”',
     hadithSource: 'Sahih al-Bukhari & Muslim',
     formTitleLabel: 'Habit name',
@@ -111,18 +123,28 @@ const COPY: Record<
     doneWord: 'Done',
     removeAria: 'Remove goal',
     toggleAria: 'Toggle completion',
+    progressAria: (pct, done, total) =>
+      `Daily goals progress: ${pct}% (${done} of ${total} tasks completed)`,
+    stageEmpty: 'Ready to begin your day',
+    stageStart: 'Good momentum — keep going',
+    stageHalfway: (remaining) =>
+      remaining === 1 ? 'Almost there — 1 task left' : `Halfway there — ${remaining} tasks left`,
+    stageComplete: 'Māshā’Allāh! 100% complete',
+    completeBadgeTitle: 'Daily Goal Achieved',
+    completeBadgeMeta: (done, total) => `${done}/${total} tasks · 100%`,
   },
   fr: {
     sectionTitle: 'Objectif Spirituel Quotidien',
     todayLabel: "Aujourd'hui",
     completedLabel: 'accomplis',
     addGoalBtn: 'Ajouter',
+    exportBtn: 'Exporter',
     closeFormBtn: 'Fermer',
     streakSingular: 'jour de suite',
     streakPlural: 'jours de suite',
     streakStart: 'Commencez votre série',
     weekLabel: '7 derniers jours',
-    allDoneTitle: 'Objectifs du jour accomplis',
+    allDoneTitle: 'Māshā’Allāh — 100 % des objectifs du jour accomplis',
     allDoneSub: "Qu'Allah accepte votre régularité et mette la baraka dans votre journée.",
     hadithQuote: '« Les œuvres les plus aimées d’Allah sont les plus régulières, même si elles sont petites. »',
     hadithSource: 'Sahih Al-Bukhari & Muslim',
@@ -149,18 +171,30 @@ const COPY: Record<
     doneWord: 'Fait',
     removeAria: "Supprimer l'objectif",
     toggleAria: "Valider l'objectif",
+    progressAria: (pct, done, total) =>
+      `Progression des objectifs du jour : ${pct} % (${done} sur ${total} tâches accomplies)`,
+    stageEmpty: 'Prêt à démarrer votre journée',
+    stageStart: 'Bel élan — continuez ainsi',
+    stageHalfway: (remaining) =>
+      remaining === 1
+        ? 'Presque terminé — plus qu’un objectif'
+        : `Belle avancée — ${remaining} objectifs restants`,
+    stageComplete: 'Māshā’Allāh ! Journée accomplie',
+    completeBadgeTitle: 'Objectif quotidien atteint',
+    completeBadgeMeta: (done, total) => `${done}/${total} objectifs · 100%`,
   },
   ar: {
     sectionTitle: 'هدفي الروحاني اليومي',
     todayLabel: 'اليوم',
     completedLabel: 'مكتمل',
     addGoalBtn: 'إضافة هدف',
+    exportBtn: 'تصدير',
     closeFormBtn: 'إغلاق',
     streakSingular: 'يوم متواصل',
     streakPlural: 'أيام متواصلة',
     streakStart: 'ابدأ سلسلتك اليوم',
     weekLabel: 'آخر 7 أيام',
-    allDoneTitle: 'أتممت أهدافك اليومية بحمد الله',
+    allDoneTitle: 'ما شاء الله — أتممت ١٠٠٪ من أهدافك اليومية',
     allDoneSub: 'تقبل الله طاعتك وثبّتك على المداومة والبركة.',
     hadithQuote: '« أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ »',
     hadithSource: 'متفق عليه (البخاري ومسلم)',
@@ -187,6 +221,15 @@ const COPY: Record<
     doneWord: 'تم',
     removeAria: 'حذف الهدف',
     toggleAria: 'تبديل الإنجاز',
+    progressAria: (pct, done, total) =>
+      `نسبة إنجاز الأهداف اليومية: ${pct}% (${done} من ${total} مهام مكتملة)`,
+    stageEmpty: 'جاهز لبدء يومك المبارك',
+    stageStart: 'بداية طيبة — واصل التقدم',
+    stageHalfway: (remaining) =>
+      remaining === 1 ? 'بقي هدف واحد فقط للإتمام' : `أحسنت — بقي ${remaining} أهداف`,
+    stageComplete: 'ما شاء الله! إنجاز كامل ١٠٠٪',
+    completeBadgeTitle: 'إنجاز يومي مكتمل',
+    completeBadgeMeta: (done, total) => `${done}/${total} مهام · 100%`,
   },
 };
 
@@ -209,6 +252,7 @@ export default function DailySpiritualGoalSection({
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => getLocalDateKey());
   const [isAdding, setIsAdding] = useState(false);
   const [confirmResetDay, setConfirmResetDay] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
 
   // Add goal form fields
   const [newTitle, setNewTitle] = useState('');
@@ -259,12 +303,38 @@ export default function DailySpiritualGoalSection({
 
   const allCompleted =
     summary.totalGoals > 0 && summary.completedGoals === summary.totalGoals;
+  const remainingGoals = Math.max(0, summary.totalGoals - summary.completedGoals);
 
-  // Progress ring SVG math
-  const ringRadius = 46;
+  // Trigger a one-shot celebratory ring burst only when crossing into 100% completion
+  const [celebrationTick, setCelebrationTick] = useState(0);
+  const prevCompletionRef = useRef<{ dateKey: string; wasComplete: boolean }>({
+    dateKey: selectedDateKey,
+    wasComplete: allCompleted,
+  });
+
+  useEffect(() => {
+    const prev = prevCompletionRef.current;
+    if (prev.dateKey === selectedDateKey && !prev.wasComplete && allCompleted) {
+      setCelebrationTick((n) => n + 1);
+    }
+    prevCompletionRef.current = { dateKey: selectedDateKey, wasComplete: allCompleted };
+  }, [selectedDateKey, allCompleted]);
+
+  const stageLabel = allCompleted
+    ? copy.stageComplete
+    : summary.completionPct === 0
+      ? copy.stageEmpty
+      : summary.completionPct >= 50
+        ? copy.stageHalfway(remainingGoals)
+        : copy.stageStart;
+
+  // Circular progress indicator SVG geometry
+  const ringRadius = 50;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset =
     ringCircumference - (summary.completionPct / 100) * ringCircumference;
+  const miniRingRadius = 6;
+  const miniRingCircumference = 2 * Math.PI * miniRingRadius;
 
   const handleToggleGoal = (goalId: string) => {
     setConfirmResetDay(false);
@@ -328,42 +398,145 @@ export default function DailySpiritualGoalSection({
       className="py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
     >
       <div className="bg-white border border-[#E6DFD0] rounded-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
-        {/* LEFT PANEL: PROGRESS RING, STREAK & 7-DAY TIMELINE */}
-        <div className="lg:col-span-4 bg-ink text-white p-6 sm:p-7 flex flex-col justify-between gap-6">
-          {/* Ring + Metrics */}
+        {/* LEFT PANEL: CIRCULAR PROGRESS INDICATOR, STREAK & 7-DAY TIMELINE */}
+        <div
+          className={`lg:col-span-4 bg-ink text-white p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors duration-300 ${
+            allCompleted ? 'ring-1 ring-inset ring-emerald-light/30' : ''
+          }`}
+        >
+          {/* Circular Progress Ring + Dynamic Reinforcement Metrics */}
           <div className="flex items-center gap-5">
-            <div className="relative w-28 h-28 shrink-0 flex items-center justify-center">
+            <div
+              role="progressbar"
+              aria-valuenow={summary.completionPct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={copy.progressAria(
+                summary.completionPct,
+                summary.completedGoals,
+                summary.totalGoals
+              )}
+              className="relative w-32 h-32 shrink-0 flex items-center justify-center"
+            >
+              {/* One-shot celebratory radial burst when reaching 100% */}
+              <AnimatePresence>
+                {celebrationTick > 0 && allCompleted && (
+                  <motion.div
+                    key={`burst-${celebrationTick}`}
+                    initial={{ scale: 0.85, opacity: 0.9 }}
+                    animate={{ scale: 1.24, opacity: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full border-2 border-gold-light pointer-events-none"
+                  />
+                )}
+              </AnimatePresence>
+
               <svg
-                className="w-28 h-28 -rotate-90"
-                viewBox="0 0 112 112"
+                className="w-32 h-32 -rotate-90"
+                viewBox="0 0 124 124"
                 aria-hidden="true"
               >
+                <defs>
+                  <linearGradient
+                    id="dailyGoalProgressGold"
+                    x1="0%"
+                    y1="0%"
+                    x2="100%"
+                    y2="100%"
+                  >
+                    <stop offset="0%" stopColor="#C9A84C" />
+                    <stop offset="100%" stopColor="#E6C975" />
+                  </linearGradient>
+                  <linearGradient
+                    id="dailyGoalProgressComplete"
+                    x1="0%"
+                    y1="0%"
+                    x2="100%"
+                    y2="100%"
+                  >
+                    <stop offset="0%" stopColor="#40916C" />
+                    <stop offset="65%" stopColor="#74C69D" />
+                    <stop offset="100%" stopColor="#E6C975" />
+                  </linearGradient>
+                </defs>
+
+                {/* Subtle outer milestone quarter-ticks */}
+                {[0, 90, 180, 270].map((deg) => (
+                  <line
+                    key={deg}
+                    x1="62"
+                    y1="3"
+                    x2="62"
+                    y2="7"
+                    stroke={allCompleted ? 'rgba(116,198,157,0.55)' : 'rgba(255,255,255,0.2)'}
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    transform={`rotate(${deg} 62 62)`}
+                  />
+                ))}
+
+                {/* Soft completion ambient fill when 100% */}
+                {allCompleted && (
+                  <circle
+                    cx="62"
+                    cy="62"
+                    r={ringRadius - 5}
+                    fill="rgba(64,145,108,0.16)"
+                  />
+                )}
+
+                {/* Base Track */}
                 <circle
-                  cx="56"
-                  cy="56"
+                  cx="62"
+                  cy="62"
                   r={ringRadius}
                   fill="none"
                   stroke="rgba(255,255,255,0.12)"
-                  strokeWidth="8"
+                  strokeWidth="8.5"
                 />
-                <circle
-                  cx="56"
-                  cy="56"
+
+                {/* Animated Progress Arc */}
+                <motion.circle
+                  cx="62"
+                  cy="62"
                   r={ringRadius}
                   fill="none"
-                  stroke={allCompleted ? '#40916C' : '#C9A84C'}
-                  strokeWidth="8"
+                  stroke={
+                    allCompleted
+                      ? 'url(#dailyGoalProgressComplete)'
+                      : 'url(#dailyGoalProgressGold)'
+                  }
+                  strokeWidth="8.5"
                   strokeLinecap="round"
                   strokeDasharray={ringCircumference}
-                  strokeDashoffset={ringOffset}
-                  className="transition-[stroke-dashoffset,stroke] duration-300 ease-out"
+                  initial={false}
+                  animate={{ strokeDashoffset: ringOffset }}
+                  transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
                 />
               </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-2xl font-mono font-bold tabular-nums tracking-tight text-white">
+
+              {/* Center Percentage & Task Counter */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                {allCompleted && (
+                  <motion.span
+                    initial={{ scale: 0.6, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                    className="mb-0.5 text-emerald-light"
+                  >
+                    <Check className="w-4 h-4 stroke-[3]" />
+                  </motion.span>
+                )}
+                <span
+                  className={`text-2xl font-mono font-bold tabular-nums tracking-tight leading-none ${
+                    allCompleted ? 'text-gold-light' : 'text-white'
+                  }`}
+                >
                   {summary.completionPct}%
                 </span>
-                <span className="text-[11px] font-mono tabular-nums text-white/65">
+                <span className="text-[11px] font-mono tabular-nums text-white/65 mt-1 leading-none">
                   {summary.completedGoals}/{summary.totalGoals}
                 </span>
               </div>
@@ -376,7 +549,14 @@ export default function DailySpiritualGoalSection({
               <h2 className="text-xl sm:text-2xl font-serif font-semibold text-white leading-snug">
                 {copy.sectionTitle}
               </h2>
-              <div className="flex items-center gap-1.5 text-xs text-white/80">
+              <p
+                className={`text-xs leading-snug font-medium ${
+                  allCompleted ? 'text-emerald-light' : 'text-white/70'
+                }`}
+              >
+                {stageLabel}
+              </p>
+              <div className="flex items-center gap-1.5 text-xs text-white/80 pt-0.5">
                 <Flame
                   className={`w-4 h-4 shrink-0 ${
                     summary.streakDays > 0 ? 'text-gold-main' : 'text-white/40'
@@ -398,7 +578,7 @@ export default function DailySpiritualGoalSection({
             </div>
           </div>
 
-          {/* 7-Day Interactive Date Strip */}
+          {/* 7-Day Interactive Date Strip with Mini Circular Progress Rings */}
           <div className="space-y-2.5 pt-4 border-t border-white/10">
             <p className="text-[11px] font-medium text-white/60">{copy.weekLabel}</p>
             <div className="grid grid-cols-7 gap-1.5">
@@ -406,7 +586,9 @@ export default function DailySpiritualGoalSection({
                 const isSelected = day.dateKey === selectedDateKey;
                 const isCompleteDay =
                   day.totalGoals > 0 && day.completedGoals === day.totalGoals;
-                const hasPartial = day.completedGoals > 0 && !isCompleteDay;
+                const miniOffset =
+                  miniRingCircumference -
+                  (day.completionPct / 100) * miniRingCircumference;
 
                 return (
                   <button
@@ -417,7 +599,8 @@ export default function DailySpiritualGoalSection({
                       setConfirmResetDay(false);
                     }}
                     aria-pressed={isSelected}
-                    className={`min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-1 px-1 transition-colors cursor-pointer ${
+                    aria-label={`${day.dayShort} ${day.dayNumber}: ${day.completionPct}%`}
+                    className={`min-h-[58px] rounded-xl flex flex-col items-center justify-center gap-1 px-1 transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-gold-main text-ink font-bold'
                         : 'bg-white/5 hover:bg-white/12 text-white/80'
@@ -433,22 +616,43 @@ export default function DailySpiritualGoalSection({
                     <span className="text-xs font-mono tabular-nums font-semibold leading-none">
                       {day.dayNumber}
                     </span>
-                    <span
+                    <svg
+                      className="w-4 h-4 -rotate-90 shrink-0"
+                      viewBox="0 0 16 16"
                       aria-hidden="true"
-                      className={`w-1.5 h-1.5 rounded-full ${
-                        isCompleteDay
-                          ? isSelected
-                            ? 'bg-emerald-main'
-                            : 'bg-emerald-light'
-                          : hasPartial
-                            ? isSelected
-                              ? 'bg-ink/60'
-                              : 'bg-gold-main'
-                            : isSelected
-                              ? 'bg-ink/20'
-                              : 'bg-white/15'
-                      }`}
-                    />
+                    >
+                      <circle
+                        cx="8"
+                        cy="8"
+                        r={miniRingRadius}
+                        fill="none"
+                        stroke={
+                          isSelected ? 'rgba(26,18,9,0.2)' : 'rgba(255,255,255,0.16)'
+                        }
+                        strokeWidth="2"
+                      />
+                      {day.completionPct > 0 && (
+                        <circle
+                          cx="8"
+                          cy="8"
+                          r={miniRingRadius}
+                          fill="none"
+                          stroke={
+                            isCompleteDay
+                              ? isSelected
+                                ? '#1B4332'
+                                : '#74C69D'
+                              : isSelected
+                                ? '#1A1209'
+                                : '#C9A84C'
+                          }
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeDasharray={miniRingCircumference}
+                          strokeDashoffset={miniOffset}
+                        />
+                      )}
+                    </svg>
                   </button>
                 );
               })}
@@ -476,27 +680,38 @@ export default function DailySpiritualGoalSection({
                 <span className="font-sans">{copy.completedLabel}</span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setIsAdding((prev) => !prev)}
-                className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  isAdding
-                    ? 'bg-cream-main text-ink border border-[#E6DFD0]'
-                    : 'bg-emerald-main hover:bg-emerald-med text-white'
-                }`}
-              >
-                {isAdding ? (
-                  <>
-                    <X className="w-3.5 h-3.5" />
-                    <span>{copy.closeFormBtn}</span>
-                  </>
-                ) : (
-                  <>
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>{copy.addGoalBtn}</span>
-                  </>
-                )}
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowExportModal(true)}
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#E6DFD0] bg-white hover:border-gold-main text-ink text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-gold-dark" />
+                  <span>{copy.exportBtn}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsAdding((prev) => !prev)}
+                  className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    isAdding
+                      ? 'bg-cream-main text-ink border border-[#E6DFD0]'
+                      : 'bg-emerald-main hover:bg-emerald-med text-white'
+                  }`}
+                >
+                  {isAdding ? (
+                    <>
+                      <X className="w-3.5 h-3.5" />
+                      <span>{copy.closeFormBtn}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{copy.addGoalBtn}</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* Collapsible Add Goal Panel */}
@@ -608,18 +823,38 @@ export default function DailySpiritualGoalSection({
               </div>
             )}
 
-            {/* Completion Affirmation */}
-            {allCompleted && (
-              <div className="mt-4 px-4 py-3 rounded-xl bg-emerald-main/8 border border-emerald-main/20 flex items-center gap-3">
-                <CheckCircle2 className="w-5 h-5 text-emerald-main shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-emerald-main">
-                    {copy.allDoneTitle}
-                  </p>
-                  <p className="text-xs text-text-sec">{copy.allDoneSub}</p>
-                </div>
-              </div>
-            )}
+            {/* 100% Positive Reinforcement Banner */}
+            <AnimatePresence>
+              {allCompleted && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  role="status"
+                  aria-live="polite"
+                  className="mt-4 px-5 py-4 rounded-xl bg-gradient-to-r from-emerald-main to-[#153628] text-white border border-gold-main/40 flex items-center justify-between gap-4"
+                >
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <span className="w-10 h-10 rounded-xl bg-gold-main/20 border border-gold-main/40 text-gold-light flex items-center justify-center shrink-0">
+                      <Award className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-[11px] font-mono tabular-nums uppercase tracking-wider text-gold-light/90">
+                        {copy.completeBadgeTitle} ·{' '}
+                        {copy.completeBadgeMeta(summary.completedGoals, summary.totalGoals)}
+                      </p>
+                      <p className="text-sm sm:text-base font-serif font-bold text-white leading-snug">
+                        {copy.allDoneTitle}
+                      </p>
+                      <p className="text-xs text-white/80 leading-relaxed">
+                        {copy.allDoneSub}
+                      </p>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Habits Checklist */}
             {state.goals.length === 0 ? (
@@ -803,6 +1038,12 @@ export default function DailySpiritualGoalSection({
           )}
         </div>
       </div>
+
+      <ExportStatsModal
+        isOpen={showExportModal}
+        onClose={() => setShowExportModal(false)}
+        lang={lang}
+      />
     </section>
   );
 }

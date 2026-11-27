@@ -21,8 +21,10 @@ import {
   ArrowRight,
   CheckCircle2,
   RotateCcw,
+  Download,
 } from 'lucide-react';
 import { Language } from '../types';
+import ExportStatsModal from './ExportStatsModal';
 import {
   QuizAttemptRecord,
   QuizTrendPoint,
@@ -53,6 +55,7 @@ const COPY: Record<
     filterStandard: string;
     filterKids: string;
     resetBtn: string;
+    exportBtn: string;
     confirmReset: string;
     cancel: string;
     emptyTitle: string;
@@ -112,6 +115,7 @@ const COPY: Record<
     filterStandard: 'Family & General',
     filterKids: 'Kids Academy',
     resetBtn: 'Reset history',
+    exportBtn: 'Export JSON / PDF',
     confirmReset: 'Confirm reset',
     cancel: 'Cancel',
     emptyTitle: 'No quiz performance data yet',
@@ -172,6 +176,7 @@ const COPY: Record<
     filterStandard: 'Général & Famille',
     filterKids: 'Espace Enfants',
     resetBtn: 'Réinitialiser',
+    exportBtn: 'Exporter JSON / PDF',
     confirmReset: 'Confirmer',
     cancel: 'Annuler',
     emptyTitle: 'Aucune statistique enregistrée',
@@ -232,6 +237,7 @@ const COPY: Record<
     filterStandard: 'عامة للعائلة',
     filterKids: 'واحة الأطفال',
     resetBtn: 'مسح السجل',
+    exportBtn: 'تصدير JSON / PDF',
     confirmReset: 'تأكيد المسح',
     cancel: 'إلغاء',
     emptyTitle: 'لا توجد بيانات أداء بعد',
@@ -406,6 +412,7 @@ export default function QuizStatisticsDashboard({
   const [barView, setBarView] = useState<BarChartView>('sessions');
   const [confirmReset, setConfirmReset] = useState(false);
   const [showAllRows, setShowAllRows] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
 
   useEffect(() => {
     const sync = () => setAttempts(loadQuizAttempts());
@@ -515,6 +522,15 @@ export default function QuizStatisticsDashboard({
               );
             })}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowExportModal(true)}
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 rounded-xl bg-white border border-[#E6DFD0] hover:border-gold-main text-xs font-semibold text-ink whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-gold-dark" />
+            <span>{copy.exportBtn}</span>
+          </button>
 
           {hasAnyAttempts && (
             <div className="flex items-center gap-1.5">
@@ -982,6 +998,12 @@ export default function QuizStatisticsDashboard({
           </section>
         </>
       )}
+
+      <ExportStatsModal
+        isOpen={showExportModal}
+        onClose={() => setShowExportModal(false)}
+        lang={lang}
+      />
     </div>
   );
 }

@@ -13,13 +13,24 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
-messaging.onBackgroundMessage((payload) => {
-  const data = (payload && payload.data) || {};
-  const notification = (payload && payload.notification) || {};
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
 
-  const title = notification.title || data.title || '🕌 Rappel des Heures de Prière';
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+messaging.onBackgroundMessage((payload) => {
+  // When FCM sends a `notification` payload, the browser displays it automatically.
+  // Only show manually for data-only payloads to avoid duplicate background alerts.
+  if (payload && payload.notification) {
+    return undefined;
+  }
+
+  const data = (payload && payload.data) || {};
+  const title = data.title || 'Rappel des Heures de Prière';
   const body =
-    notification.body ||
     data.body ||
     "C'est bientôt l'heure de la prière. Qu'Allah accepte nos prières.";
   const tag = data.tag || 'prayer-reminder-fcm';
@@ -27,6 +38,8 @@ messaging.onBackgroundMessage((payload) => {
 
   return self.registration.showNotification(title, {
     body,
+    icon: '/prayer-push-icon.svg',
+    badge: '/prayer-push-icon.svg',
     tag,
     renotify: true,
     vibrate: [200, 100, 200],
@@ -34,6 +47,7 @@ messaging.onBackgroundMessage((payload) => {
       url: targetUrl,
       prayerKey: data.prayerKey || '',
       city: data.city || '',
+      prayerTime: data.prayerTime || '',
     },
   });
 });

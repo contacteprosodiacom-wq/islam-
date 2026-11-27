@@ -3,11 +3,13 @@ import type { Request, Response } from 'express';
 import { requireAdminAuth } from './auth-admin.ts';
 import {
   broadcastFcmToActiveSubscribers,
+  computeNextReminderForSubscription,
   disablePushSubscription,
   getPushStatsSummary,
   getSubscriptionById,
   getVapidPublicKey,
   isFcmDispatcherConfigured,
+  isPrayerPushSchedulerRunning,
   readFirebaseAppletConfig,
   sendFcmPushToToken,
   upsertPushSubscription,
@@ -45,6 +47,7 @@ export function createPushRouter(): express.Router {
       messagingSenderId: appletCfg.messagingSenderId || '',
       databaseId: appletCfg.firestoreDatabaseId || '',
       activeSubscriptions: stats.activeSubscriptions,
+      schedulerActive: isPrayerPushSchedulerRunning(),
     });
   });
 
@@ -128,11 +131,16 @@ export function createPushRouter(): express.Router {
         },
       });
 
+      const nextReminder = saved.enabled
+        ? computeNextReminderForSubscription(saved)
+        : null;
+
       res.status(200).json({
         ok: true,
         subscriptionId: saved.subscriptionId,
         hasFcmToken: Boolean(saved.fcmToken),
         fcmConfigured: isFcmDispatcherConfigured(),
+        nextReminder,
       });
     } catch (err: unknown) {
       res.status(500).json({

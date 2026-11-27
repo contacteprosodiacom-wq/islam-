@@ -1,584 +1,678 @@
-export type GlossaryCategory = 'worship' | 'sources' | 'faith';
+import { Language } from '../types';
 
-export interface GlossaryEntry {
+export type GlossaryCategoryKey =
+  | 'Aqidah'
+  | 'Ibadah'
+  | 'Akhlaq'
+  | 'Fiqh'
+  | 'Quran & Sunnah'
+  | 'Concept';
+
+export interface GlossaryTerm {
   id: string;
-  term: {
-    fr: string;
-    en: string;
-    ar: string;
-  };
-  arabic: string;
+  termAr: string;
   transliteration: string;
-  category: GlossaryCategory;
-  shortDef: {
-    fr: string;
-    en: string;
-    ar: string;
-  };
-  explanation: {
-    fr: string;
-    en: string;
-    ar: string;
-  };
-  context: {
-    fr: string;
-    en: string;
-    ar: string;
-  };
-  relatedIds: string[];
+  rootAr?: string;
+  category: GlossaryCategoryKey;
+  categoryFr: string;
+  categoryEn: string;
+  categoryAr: string;
+  translationFr: string;
+  translationEn: string;
+  translationAr: string;
+  definitionFr: string;
+  definitionEn: string;
+  definitionAr: string;
+  referenceQuoteAr?: string;
+  referenceQuoteFr?: string;
+  referenceQuoteEn?: string;
+  referenceSource?: string;
+  aliases?: string[];
+  tags: string[];
+  relatedIds?: string[];
 }
 
-export const ISLAMIC_GLOSSARY_ENTRIES: GlossaryEntry[] = [
-  {
-    id: 'adhkar',
-    term: { fr: 'Adhkar (Dhikr)', en: 'Adhkar (Dhikr)', ar: 'الأذكار (الذكر)' },
-    arabic: 'الأَذْكَار',
-    transliteration: 'Al-Adhkār / Adh-Dhikr',
-    category: 'worship',
-    shortDef: {
-      fr: 'Formules d’évocation et de rappel d’Allah récitées au quotidien.',
-      en: 'Daily remembrances and praises of Allah recited morning, evening, and after prayer.',
-      ar: 'صيغ مأثورة لذكر الله وتسبيحه وحمده تُقرأ في الصباح والمساء وبعد الصلاة.',
-    },
-    explanation: {
-      fr: 'Les Adhkar (pluriel de Dhikr) désignent les invocations et louanges authentiques transmises par le Prophète ﷺ, telles que SubhanAllah, Alhamdulillah et Allahu Akbar. Ils apaisent le cœur et maintiennent un lien spirituel constant tout au long de la journée.',
-      en: 'Adhkar (plural of Dhikr) are prophetic remembrances and praises such as SubhanAllah, Alhamdulillah, and Allahu Akbar. Practiced consistently, they anchor the heart in tranquility and gratitude throughout the day.',
-      ar: 'الأذكار جمع ذِكر، وهي الكلمات والأدعية الثابتة عن النبي ﷺ كالتسبيح والتحميد والتكبير، وتُعدّ حصناً للمسلم وسبباً لطمأنينة القلب ودوام الصلة بالله.',
-    },
-    context: {
-      fr: 'Les plus courants sont les Adhkar du matin (Sabah), du soir (Masa) et d’après les cinq prières.',
-      en: 'Most commonly recited after Fajr (morning), after Asr (evening), before sleep, and after obligatory prayers.',
-      ar: 'أشهرها أذكار الصباح والمساء وأذكار النوم وما يُقال دبر الصلوات المكتوبة.',
-    },
-    relatedIds: ['dua', 'salat', 'taqwa'],
-  },
-  {
-    id: 'ayah',
-    term: { fr: 'Ayah (Verset)', en: 'Ayah (Verse)', ar: 'آية' },
-    arabic: 'آيَة',
-    transliteration: 'Āyah (pl. Āyāt)',
-    category: 'sources',
-    shortDef: {
-      fr: 'Unité textuelle du Coran signifiant littéralement « signe » ou « preuve ».',
-      en: 'A verse of the Quran, literally meaning a "sign" or "evidence".',
-      ar: 'جملة أو مقطع من سورة قرآنية، ومعناها اللغوي العلامة والدليل.',
-    },
-    explanation: {
-      fr: 'Chaque sourate du Coran est composée d’un ensemble d’Ayat (versets). Le mot signifie également « signe miraculeux », rappelant que chaque verset invite à la méditation et témoigne de la sagesse divine.',
-      en: 'Each chapter (Surah) of the Quran is composed of individual Ayat (verses). Because the word also means "sign," every verse serves as a pointer to reflection and divine wisdom.',
-      ar: 'تتكون كل سورة في القرآن الكريم من مجموعة آيات، وسمّيت آية لأنها علامة دالة على صدق الوحي وإعجاز كلام الله وهدايته.',
-    },
-    context: {
-      fr: 'Le Coran compte 6 236 versets répartis en 114 sourates.',
-      en: 'The Quran contains 6,236 verses organized across 114 surahs.',
-      ar: 'يضم القرآن الكريم 6236 آية موزعة على 114 سورة.',
-    },
-    relatedIds: ['sourate', 'tafsir', 'tajwid'],
-  },
-  {
-    id: 'baraka',
-    term: { fr: 'Baraka', en: 'Barakah', ar: 'البركة' },
-    arabic: 'البَرَكَة',
-    transliteration: 'Al-Barakah',
-    category: 'faith',
-    shortDef: {
-      fr: 'Bénédiction divine qui apporte croissance, abondance et bienfait durable.',
-      en: 'Divine blessing that brings lasting goodness, growth, and sufficiency.',
-      ar: 'نماء الخير وزيادته وثبوته بفضل الله تعالى في الوقت أو الرزق أو العمل.',
-    },
-    explanation: {
-      fr: 'La Baraka est une grâce placée par Allah dans un temps, un bien, une famille ou une action sincère. Grâce à elle, peu de temps ou de ressources produisent des fruits immenses et bénéfiques.',
-      en: 'Barakah is the unseen divine blessing Allah places in time, wealth, knowledge, or sincere deeds so that even modest means yield abundant benefit and peace.',
-      ar: 'البركة هي الخير الإلهي الذي يطرحه الله في الرزق أو العمر أو العلم، فيبارك القليل ويجعل فيه نفعاً عظيماً وأثراً باقياً.',
-    },
-    context: {
-      fr: 'On la recherche notamment par la sincérité, l’aumône (Sadaqah) et le fait de commencer par « Bismillah ».',
-      en: 'Sought through sincerity, charity (Sadaqah), early mornings, and beginning tasks with "Bismillah."',
-      ar: 'تُستجلب البركة بالتقوى والصدق والصدقة والبكور والبدء ببسم الله.',
-    },
-    relatedIds: ['sadaqah', 'taqwa', 'dua'],
-  },
-  {
-    id: 'dua',
-    term: { fr: 'Du’a (Invocation)', en: 'Du’a (Supplication)', ar: 'الدعاء' },
-    arabic: 'الدُّعَاء',
-    transliteration: 'Ad-Duʿāʾ',
-    category: 'worship',
-    shortDef: {
-      fr: 'Dialogue direct et personnel par lequel le croyant demande l’aide et la grâce d’Allah.',
-      en: 'Direct, personal supplication calling upon Allah for guidance, mercy, or help.',
-      ar: 'مناجاة الله تعالى وسؤاله الخير والرحمة والعون بقلب حاضر.',
-    },
-    explanation: {
-      fr: 'Contrairement à la Salat qui obéit à des horaires et des gestes précis, le Du’a peut être formulé à tout moment, dans n’importe quelle langue et avec ses propres mots. Le Prophète ﷺ a décrit l’invocation comme l’essence même de l’adoration.',
-      en: 'Unlike the formal ritual prayer (Salat), Du’a can be offered at any moment, in any language, using prophetic phrases or one’s own words. The Prophet ﷺ called supplication the very essence of worship.',
-      ar: 'يختلف الدعاء عن الصلاة بأنه متاح في كل وقت وبأي لغة وصيغة مشروعة، وقد وصفه النبي ﷺ بأنه هو العبادة لما فيه من إظهار الافتقار إلى الله.',
-    },
-    context: {
-      fr: 'Les moments privilégiés incluent la prosternation (Sujud), le dernier tiers de la nuit et entre l’Adhan et l’Iqama.',
-      en: 'Especially encouraged during prostration (Sujud), the last third of the night, and when breaking the fast.',
-      ar: 'من أوقات الإجابة: السجود، والثلث الأخير من الليل، وبين الأذان والإقامة، وعند الإفطار.',
-    },
-    relatedIds: ['adhkar', 'salat', 'tawakkul'],
-  },
-  {
-    id: 'hadith',
-    term: { fr: 'Hadith', en: 'Hadith', ar: 'الحديث النبوي' },
-    arabic: 'الحَدِيث',
-    transliteration: 'Al-Ḥadīth',
-    category: 'sources',
-    shortDef: {
-      fr: 'Parole, acte ou approbation rapportés du Prophète Muhammad ﷺ.',
-      en: 'Recorded saying, action, or silent approval of the Prophet Muhammad ﷺ.',
-      ar: 'ما أُضيف إلى النبي ﷺ من قولٍ أو فعلٍ أو تقريرٍ أو صفة.',
-    },
-    explanation: {
-      fr: 'Les hadiths constituent la deuxième source fondamentale de l’Islam après le Coran. Ils sont évalués par les savants selon la fiabilité de leur chaîne de transmission (Isnad) et de leur texte (Matn), les plus sûrs étant classés « Sahih » (authentiques).',
-      en: 'Hadiths form the second primary source of Islamic guidance after the Quran. Scholars verify each report through its chain of narrators (Isnad) and text (Matn), grading rigorously verified reports as Sahih (authentic).',
-      ar: 'يمثل الحديث النبوي المصدر الثاني للتشريع الإسلامي بعد القرآن الكريم، وقد اعتنى العلماء بتمحيص أسانيده ومتونه فصنّفوه إلى صحيح وحسن وضعيف.',
-    },
-    context: {
-      fr: 'Les recueils les plus célèbres sont Sahih al-Bukhari et Sahih Muslim.',
-      en: 'The two most authoritative collections are Sahih al-Bukhari and Sahih Muslim.',
-      ar: 'أشهر دواوين الحديث الصحيح: صحيح البخاري وصحيح مسلم.',
-    },
-    relatedIds: ['sunna', 'sira', 'tafsir'],
-  },
-  {
-    id: 'hajj',
-    term: { fr: 'Hajj (Pèlerinage)', en: 'Hajj (Pilgrimage)', ar: 'الحج' },
-    arabic: 'الحَجّ',
-    transliteration: 'Al-Ḥajj',
-    category: 'worship',
-    shortDef: {
-      fr: 'Cinquième pilier de l’Islam : le grand pèlerinage à La Mecque.',
-      en: 'The fifth Pillar of Islam: the sacred pilgrimage to Makkah during Dhul-Hijjah.',
-      ar: 'الركن الخامس من أركان الإسلام، وهو قصد بيت الله الحرام لأداء المناسك في ذي الحجة.',
-    },
-    explanation: {
-      fr: 'Accompli une fois dans la vie par tout musulman qui en a la capacité physique et financière, le Hajj rassemble des millions de fidèles dans une égalité totale. Il culmine par la station sur le mont Arafat et célèbre l’héritage du Prophète Ibrahim (paix sur lui).',
-      en: 'Obligatory once in a lifetime for every Muslim who is physically and financially able, Hajj unites believers from across the world in humility and equality, culminating in the Day of Arafah.',
-      ar: 'يجب الحج مرةً واحدة في العمر على المسلم المستطيع بدناً ومالاً، وتجتمع فيه الأمة على صعيد واحد في تجرد ومساواة، وأعظم أركانه الوقوف بعرفة.',
-    },
-    context: {
-      fr: 'Le Hajj a lieu chaque année durant le mois lunaire de Dhul-Hijjah et s’achève avec l’Aïd al-Adha.',
-      en: 'Performed annually between the 8th and 12th of Dhul-Hijjah, concluding with Eid al-Adha.',
-      ar: 'يُؤدى في شهر ذي الحجة من كل عام هجري، ويقترن بيوم النحر وعيد الأضحى.',
-    },
-    relatedIds: ['shahada', 'qibla', 'sawm'],
-  },
-  {
-    id: 'ihsan',
-    term: { fr: 'Ihsan (Excellence)', en: 'Ihsan (Spiritual Excellence)', ar: 'الإحسان' },
-    arabic: 'الإِحْسَان',
-    transliteration: 'Al-Iḥsān',
-    category: 'faith',
-    shortDef: {
-      fr: 'L’excellence spirituelle : adorer Allah comme si on Le voyait.',
-      en: 'Spiritual excellence: worshipping Allah with full awareness as though you see Him.',
-      ar: 'أعلى مراتب الدين: أن تعبد الله كأنك تراه، فإن لم تكن تراه فإنه يراك.',
-    },
-    explanation: {
-      fr: 'Dans le célèbre hadith de Jibril, l’Ihsan représente le degré le plus élevé après l’Islam (la pratique) et l’Iman (la foi). Il se traduit aussi par la bienfaisance, le soin et la beauté apportés à chaque action envers Allah et envers autrui.',
-      en: 'Defined in the Hadith of Jibril as the highest dimension alongside Islam and Iman, Ihsan combines deep mindfulness of Allah’s presence with excellence, kindness, and care in how one treats all creation.',
-      ar: 'يجمع الإحسان بين إتقان العبادة ومراقبة الله في السر والعلن، وبين بذل الخير والرفق والإتقان في معاملة الناس وسائر المخلوقات.',
-    },
-    context: {
-      fr: 'Il inspire autant la concentration dans la prière que la qualité du travail et de la générosité.',
-      en: 'Applies equally to presence in worship, integrity in work, and compassion toward others.',
-      ar: 'يشمل إتقان العمل، وبرّ الوالدين، والرفق بالضعفاء، والخشوع في العبادة.',
-    },
-    relatedIds: ['iman', 'taqwa', 'tawhid'],
-  },
-  {
-    id: 'iman',
-    term: { fr: 'Iman (La Foi)', en: 'Iman (Faith)', ar: 'الإيمان' },
-    arabic: 'الإِيمَان',
-    transliteration: 'Al-Īmān',
-    category: 'faith',
-    shortDef: {
-      fr: 'Conviction intérieure profonde reposant sur les six piliers de la foi.',
-      en: 'Deep inner conviction rooted in the six articles of Islamic belief.',
-      ar: 'التصديق الجازم بالقلب والإقرار باللسان والعمل بالجوارح وفق أركان الإيمان الستة.',
-    },
-    explanation: {
-      fr: 'L’Iman repose sur six piliers : croire en Allah, en Ses anges, en Ses livres révélés, en Ses messagers, au Jour Dernier et au destin (Qadar), dans ce qu’il comporte de bien ou d’épreuve. La foi augmente par les bonnes œuvres et la méditation.',
-      en: 'Iman encompasses six articles of faith: belief in Allah, His angels, His revealed scriptures, His messengers, the Last Day, and divine decree (Qadar). It grows through sincere worship, learning, and righteous action.',
-      ar: 'يقوم الإيمان على ستة أركان: الإيمان بالله، وملائكته، وكتبه، ورسله، واليوم الآخر، والقدر خيره وشره، وهو يزيد بالطاعة والعلم النافع.',
-    },
-    context: {
-      fr: 'Dans la tradition islamique, l’Iman se nourrit de la lecture du Coran et de l’invocation.',
-      en: 'Nurtured daily through reciting the Quran, remembrance, and virtuous character.',
-      ar: 'يتجدد الإيمان بتلاوة القرآن وذكر الله ومجالسة الصالحين.',
-    },
-    relatedIds: ['tawhid', 'ihsan', 'taqwa'],
-  },
-  {
-    id: 'nisab',
-    term: { fr: 'Nisab', en: 'Nisab', ar: 'النصاب' },
-    arabic: 'النِّصَاب',
-    transliteration: 'An-Niṣāb',
-    category: 'worship',
-    shortDef: {
-      fr: 'Seuil minimal de richesse à partir duquel la Zakat devient obligatoire.',
-      en: 'The minimum wealth threshold above which Zakat becomes obligatory.',
-      ar: 'الحد الأدنى من المال الذي تجب فيه الزكاة إذا حال عليه الحول الهجري.',
-    },
-    explanation: {
-      fr: 'Le Nisab correspond traditionnellement à la valeur de 85 grammes d’or pur ou 595 grammes d’argent. Si l’épargne nette d’une personne atteint ou dépasse ce seuil pendant une année lunaire complète (Hawl), elle s’acquitte de 2,5 % au titre de la Zakat.',
-      en: 'Nisab is benchmarked to the market value of 85 grams of gold or 595 grams of silver. When net savings remain at or above this level for one lunar year (Hawl), 2.5% is given as Zakat.',
-      ar: 'يُقدَّر النصاب بقيمة 85 غراماً من الذهب الخالص أو 595 غراماً من الفضة؛ فمن ملك هذا القدر أو أكثر لمدة عام هجري كامل وجبت عليه الزكاة بنسبة 2.5%.',
-    },
-    context: {
-      fr: 'Vous pouvez calculer votre seuil actuel directement depuis la page Calculateur de Zakat.',
-      en: 'You can check whether your savings meet the threshold using the Zakat Calculator page.',
-      ar: 'يمكنك حساب نصابك ومقدار زكاتك بدقة من خلال صفحة حاسبة الزكاة في التطبيق.',
-    },
-    relatedIds: ['zakat', 'sadaqah'],
-  },
-  {
-    id: 'qibla',
-    term: { fr: 'Qibla', en: 'Qibla', ar: 'القبلة' },
-    arabic: 'القِبْلَة',
-    transliteration: 'Al-Qiblah',
-    category: 'worship',
-    shortDef: {
-      fr: 'Direction de la Kaaba à La Mecque vers laquelle les musulmans s’orientent pour prier.',
-      en: 'The direction of the Kaaba in Makkah that Muslims face during prayer.',
-      ar: 'اتجاه الكعبة المشرفة في مكة المكرمة التي يتوجه إليها المسلمون في صلاتهم.',
-    },
-    explanation: {
-      fr: 'Où qu’ils se trouvent sur Terre, les musulmans se tournent vers un point unique — la Kaaba — lors de la prière rituelle (Salat). Cette orientation commune symbolise l’unité spirituelle de toute la communauté autour du Dieu Unique.',
-      en: 'Wherever Muslims are in the world, they face the sacred Kaaba in Makkah during Salat. This shared orientation expresses the spiritual unity of believers worshipping the One God.',
-      ar: 'يتجه المسلمون في مشارق الأرض ومغاربها نحو الكعبة المشرفة عند أداء الصلاة، مما يجسد وحدة الأمة وتوجهها الخالص لله الواحد.',
-    },
-    context: {
-      fr: 'Dans une mosquée, la direction de la Qibla est indiquée par une niche appelée le Mihrab.',
-      en: 'Inside a mosque, the Qibla wall is marked by a curved niche known as the Mihrab.',
-      ar: 'يُشار إلى جهة القبلة داخل المسجد بواسطة المحراب.',
-    },
-    relatedIds: ['salat', 'hajj'],
-  },
-  {
-    id: 'sadaqah',
-    term: { fr: 'Sadaqah (Aumône)', en: 'Sadaqah (Voluntary Charity)', ar: 'الصدقة' },
-    arabic: 'الصَّدَقَة',
-    transliteration: 'Aṣ-Ṣadaqah',
-    category: 'worship',
-    shortDef: {
-      fr: 'Acte de générosité volontaire accompli par amour d’Allah, matériel ou moral.',
-      en: 'Voluntary charity or any selfless act of kindness offered for Allah’s sake.',
-      ar: 'كل ما يُبذل تطوعاً لوجه الله من مال أو معروف أو كلمة طيبة.',
-    },
-    explanation: {
-      fr: 'Contrairement à la Zakat obligatoire, la Sadaqah n’a ni montant minimal ni date fixe. Elle inclut le don financier mais aussi un sourire, un conseil utile, ou un puits creusé dont le bénéfice perdure (Sadaqah Jariyah, aumône continue).',
-      en: 'Unlike obligatory Zakat, Sadaqah has no minimum amount or fixed schedule. It encompasses financial giving as well as a warm smile, removing harm from a road, or funding lasting projects like clean water wells (Sadaqah Jariyah).',
-      ar: 'تشمل الصدقة إنفاق المال تطوعاً كما تشمل التبسم وإماطة الأذى وإعانة المحتاج، وأفضلها الصدقة الجارية التي يستمر نفعها كسقيا الماء وبناء المساجد.',
-    },
-    context: {
-      fr: 'La Sadaqah Jariyah continue de rapporter des récompenses tant que les gens en bénéficient.',
-      en: 'Ongoing charity (Sadaqah Jariyah) continues to earn reward for as long as people benefit from it.',
-      ar: 'الصدقة الجارية يستمر أجرها للمتصدق حتى بعد وفاته ما دام الناس ينتفعون بها.',
-    },
-    relatedIds: ['zakat', 'baraka', 'ihsan'],
-  },
-  {
-    id: 'salat',
-    term: { fr: 'Salat (Prière)', en: 'Salat (Ritual Prayer)', ar: 'الصلاة' },
-    arabic: 'الصَّلَاة',
-    transliteration: 'Aṣ-Ṣalāh',
-    category: 'worship',
-    shortDef: {
-      fr: 'Deuxième pilier de l’Islam : les cinq prières quotidiennes à heures fixes.',
-      en: 'The second Pillar of Islam: the five daily prayers performed at prescribed times.',
-      ar: 'الركن الثاني من أركان الإسلام، وهي خمس صلوات مفروضة في اليوم والليلة.',
-    },
-    explanation: {
-      fr: 'Les cinq prières quotidiennes — Fajr, Dhuhr, Asr, Maghrib et Isha — rythment la journée du croyant. Précédée des ablutions (Wudu) et orientée vers la Qibla, la Salat unit récitation du Coran, inclinaison et prosternation dans un moment d’apaisement.',
-      en: 'The five daily prayers—Fajr, Dhuhr, Asr, Maghrib, and Isha—structure the believer’s day. Performed after ablution (Wudu) facing the Qibla, Salat combines Quranic recitation, bowing, and prostration in mindful devotion.',
-      ar: 'الصلوات الخمس هي الفجر والظهر والعصر والمغرب والعشاء، وتُؤدى بعد الوضوء واستقبال القبلة، وهي عمود الدين وصلة يومية متجددة بين العبد وربه.',
-    },
-    context: {
-      fr: 'Retrouvez les horaires précis pour votre ville dans la section Horaires de Prière.',
-      en: 'You can track exact daily prayer times for your city on the Prayer Times page.',
-      ar: 'يمكنك متابعة مواقيت الصلوات الخمس لمدينتك من صفحة أوقات الصلاة.',
-    },
-    relatedIds: ['wudu', 'qibla', 'adhkar', 'shahada'],
-  },
-  {
-    id: 'sawm',
-    term: { fr: 'Sawm (Jeûne)', en: 'Sawm (Fasting)', ar: 'الصوم' },
-    arabic: 'الصَّوْم',
-    transliteration: 'Aṣ-Ṣawm',
-    category: 'worship',
-    shortDef: {
-      fr: 'Quatrième pilier de l’Islam : le jeûne de l’aube au coucher du soleil durant Ramadan.',
-      en: 'The fourth Pillar of Islam: fasting from dawn to sunset during the month of Ramadan.',
-      ar: 'الركن الرابع من أركان الإسلام، وهو الإمساك عن المفطرات من الفجر إلى غروب الشمس في رمضان.',
-    },
-    explanation: {
-      fr: 'Durant le mois béni de Ramadan, les croyants s’abstiennent de manger et de boire du Fajr au Maghrib, tout en veillant à la maîtrise de soi, à la patience et à la générosité. Le jeûne développe la piété (Taqwa) et la solidarité envers les plus démunis.',
-      en: 'During Ramadan, Muslims abstain from food and drink from dawn (Fajr) until sunset (Maghrib) while cultivating patience, self-discipline, and empathy for those in need. Its central spiritual aim is developing Taqwa (God-consciousness).',
-      ar: 'يمسك الصائم عن الطعام والشراب من طلوع الفجر حتى غروب الشمس مع حفظ اللسان والجوارح، لتربية النفس على التقوى والصبر والشعور بالمحتاجين.',
-    },
-    context: {
-      fr: 'Le repas d’avant l’aube s’appelle le Suhoor et la rupture du jeûne au coucher du soleil l’Iftar.',
-      en: 'The pre-dawn meal is called Suhoor, and the sunset meal breaking the fast is Iftar.',
-      ar: 'تُعرف وجبة ما قبل الفجر بالسحور، ووجبة كسر الصيام عند المغرب بالإفطار.',
-    },
-    relatedIds: ['taqwa', 'zakat', 'sadaqah'],
-  },
-  {
-    id: 'shahada',
-    term: { fr: 'Shahada (Attestation de foi)', en: 'Shahada (Testimony of Faith)', ar: 'الشهادتان' },
-    arabic: 'الشَّهَادَة',
-    transliteration: 'Ash-Shahādah',
-    category: 'worship',
-    shortDef: {
-      fr: 'Premier pilier de l’Islam : attester l’unicité d’Allah et la mission du Prophète ﷺ.',
-      en: 'The first Pillar of Islam: testifying to the oneness of Allah and the prophethood of Muhammad ﷺ.',
-      ar: 'الركن الأول من أركان الإسلام: شهادة أن لا إله إلا الله وأن محمداً رسول الله.',
-    },
-    explanation: {
-      fr: 'Prononcée avec conviction — « Ash-hadu an la ilaha illa Allah, wa ash-hadu anna Muhammadan rasulu Allah » — la Shahada exprime l’engagement fondamental du musulman : n’adorer qu’Allah l’Unique et suivre l’enseignement du dernier messager ﷺ.',
-      en: 'Spoken with sincerity—“I bear witness that there is no deity worthy of worship except Allah, and I bear witness that Muhammad is the Messenger of Allah”—the Shahada is the gateway and foundation of Islamic faith.',
-      ar: 'هي أساس الإسلام وبوابة الدخول فيه، وتعني إفراد الله وحده بالعبادة واتباع هدي نبيه محمد ﷺ بصدق ويقين.',
-    },
-    context: {
-      fr: 'Elle est répétée dans l’appel à la prière (Adhan) ainsi qu’à la fin de chaque prière.',
-      en: 'Recited daily in the call to prayer (Adhan) and during the seated portion (Tashahhud) of every prayer.',
-      ar: 'تُرفع يومياً في الأذان والإقامة وتُقرأ في التشهد أثناء كل صلاة.',
-    },
-    relatedIds: ['tawhid', 'iman', 'salat'],
-  },
-  {
-    id: 'sira',
-    term: { fr: 'Sira (Biographie prophétique)', en: 'Seerah (Prophetic Biography)', ar: 'السيرة النبوية' },
-    arabic: 'السِّيرَة النَّبَوِيَّة',
-    transliteration: 'As-Sīrah an-Nabawiyyah',
-    category: 'sources',
-    shortDef: {
-      fr: 'Récit historique et spirituel de la vie du Prophète Muhammad ﷺ.',
-      en: 'The historical and spiritual biography of the Prophet Muhammad ﷺ.',
-      ar: 'دراسة حياة النبي محمد ﷺ ومواقفه وأخلاقه ودعوته منذ مولده حتى وفاته.',
-    },
-    explanation: {
-      fr: 'La Sira retrace les étapes majeures de la vie du Prophète ﷺ — de sa naissance à La Mecque à l’Hégire vers Médine, ses épreuves, sa miséricorde et ses enseignements. Elle permet de replacer les versets coraniques et les hadiths dans leur contexte vécu.',
-      en: 'Seerah chronicles the life of the Prophet ﷺ—from his early years in Makkah and the Hijrah to Madinah to his leadership, mercy, and character—giving vital historical context to the Quran and Hadith.',
-      ar: 'توثق السيرة النبوية مسيرة النبي ﷺ في مكة والمدينة، وتُبرز رحمته وحكمته وصبره، كما تساعد على فهم سياق نزول الآيات والوقائع التاريخية.',
-    },
-    context: {
-      fr: 'Explorez les récits prophétiques dans la section Prophètes et testez vos connaissances dans les Quiz Sira.',
-      en: 'Explore prophetic stories on the Prophets page and test your knowledge in the Sira Quizzes.',
-      ar: 'يمكنك تصفح قصص الأنبياء واختبار معلوماتك في مسابقات السيرة داخل التطبيق.',
-    },
-    relatedIds: ['sunna', 'hadith', 'tafsir'],
-  },
-  {
-    id: 'sourate',
-    term: { fr: 'Sourate (Chapitre)', en: 'Surah (Chapter)', ar: 'السورة' },
-    arabic: 'السُّورَة',
-    transliteration: 'As-Sūrah',
-    category: 'sources',
-    shortDef: {
-      fr: 'Chacun des 114 chapitres qui composent le Noble Coran.',
-      en: 'One of the 114 chapters that make up the Noble Quran.',
-      ar: 'طائفة مستقلة من آيات القرآن الكريم لها مطلع ومقطع، وعددها 114 سورة.',
-    },
-    explanation: {
-      fr: 'Les sourates varient en longueur, de la plus courte (Al-Kawthar, 3 versets) à la plus longue (Al-Baqarah, 286 versets). On distingue les sourates mecquoises, révélées avant l’Hégire et centrées sur la foi, des sourates médinoises, axées sur la vie communautaire et l’éthique.',
-      en: 'Surahs range in length from 3 verses (Al-Kawthar) to 286 verses (Al-Baqarah). They are classified as Makkan (revealed before the Hijrah, focusing on faith and reflection) or Madinan (focusing on community life, ethics, and guidance).',
-      ar: 'تتفاوت السور طولاً وقصراً من ثلاث آيات كسورة الكوثر إلى 286 آية كسورة البقرة، وتنقسم إلى سور مكية تُركز على العقيدة وأخرى مدنية تفصّل التشريعات.',
-    },
-    context: {
-      fr: 'La première sourate, Al-Fatiha (« L’Ouverture »), est récitée dans chaque unité de prière.',
-      en: 'The opening chapter, Al-Fatihah, is recited in every unit (Rak’ah) of daily prayer.',
-      ar: 'سورة الفاتحة هي فاتحة الكتاب وتُقرأ في كل ركعة من ركعات الصلاة.',
-    },
-    relatedIds: ['ayah', 'tafsir', 'tajwid'],
-  },
-  {
-    id: 'sunna',
-    term: { fr: 'Sunna', en: 'Sunnah', ar: 'السنة النبوية' },
-    arabic: 'السُّنَّة',
-    transliteration: 'As-Sunnah',
-    category: 'sources',
-    shortDef: {
-      fr: 'Voie vivante, pratiques et enseignements exemplaires du Prophète Muhammad ﷺ.',
-      en: 'The lived example, traditions, and teachings of the Prophet Muhammad ﷺ.',
-      ar: 'الهدي العملي والمنهج النبوي الثابت عن رسول الله ﷺ في العبادة والأخلاق.',
-    },
-    explanation: {
-      fr: 'La Sunna montre comment mettre concrètement en pratique les principes du Coran : comment prier, jeûner, traiter sa famille, ses voisins et toute la création avec bienveillance. En droit islamique, elle désigne aussi les actes recommandés qui apportent un surcroît de récompense.',
-      en: 'The Sunnah shows how Quranic guidance is lived out in practice—how to pray, fast, show kindness to family and neighbors, and act with justice. In Islamic jurisprudence, it also refers to recommended practices beyond obligations.',
-      ar: 'تُبيّن السنة النبوية التطبيق العملي للقرآن الكريم في العبادات والمعاملات والأخلاق، وتُطلق أيضاً على الأعمال المستحبة التي يثاب فاعلها ولا يأثم تاركها.',
-    },
-    context: {
-      fr: 'Parmi les Sunnas quotidiennes faciles : sourire, saluer par « As-salamu alaykum » et manger de la main droite.',
-      en: 'Simple daily Sunnahs include greeting with "As-salamu alaykum," smiling, and speaking gently.',
-      ar: 'من السنن اليومية اليسيرة: إفشاء السلام، والتبسم في وجه الآخرين، والتيامن في الطعام.',
-    },
-    relatedIds: ['hadith', 'sira', 'ihsan'],
-  },
-  {
-    id: 'tafsir',
-    term: { fr: 'Tafsir (Exégèse)', en: 'Tafsir (Exegesis)', ar: 'التفسير' },
-    arabic: 'التَّفْسِير',
-    transliteration: 'At-Tafsīr',
-    category: 'sources',
-    shortDef: {
-      fr: 'Science consacrée à l’explication et à la compréhension des sens du Coran.',
-      en: 'The scholarly discipline of explaining and illuminating the meanings of the Quran.',
-      ar: 'العلم الذي يُعنى ببيان معاني آيات القرآن الكريم ومقاصدها وأسباب نزولها.',
-    },
-    explanation: {
-      fr: 'Le Tafsir éclaire les versets en s’appuyant sur d’autres passages du Coran, les explications du Prophète ﷺ, la compréhension des Compagnons et la richesse de la langue arabe. Il aide le lecteur à saisir les leçons profondes sans erreur d’interprétation.',
-      en: 'Tafsir clarifies Quranic verses using cross-references within the Quran, explanations from the Prophet ﷺ and his Companions, historical context, and classical Arabic linguistics.',
-      ar: 'يعتمد التفسير الموثوق على تفسير القرآن بالقرآن وبالسنة الصحيحة وأقوال الصحابة ودلالات اللغة العربية لفهم المراد الإلهي على وجه سليم.',
-    },
-    context: {
-      fr: 'Des exégèses reconnues incluent celles d’Ibn Kathir, d’At-Tabari et d’As-Sa’di.',
-      en: 'Widely read classical and accessible commentaries include Tafsir Ibn Kathir and Tafsir al-Sa’di.',
-      ar: 'من أشهر كتب التفسير الموثوقة: تفسير الطبري، وتفسير ابن كثير، وتفسير السعدي.',
-    },
-    relatedIds: ['ayah', 'sourate', 'hadith'],
-  },
-  {
-    id: 'tajwid',
-    term: { fr: 'Tajwid', en: 'Tajweed', ar: 'التجويد' },
-    arabic: 'التَّجْوِيد',
-    transliteration: 'At-Tajwīd',
-    category: 'sources',
-    shortDef: {
-      fr: 'Art et règles de prononciation soignée lors de la récitation du Coran.',
-      en: 'The rules of precise pronunciation and cadence in reciting the Quran.',
-      ar: 'إخراج كل حرف قرآني من مخرجه الصحيح وإعطاؤه حقه من الصفات والمدود.',
-    },
-    explanation: {
-      fr: 'Issu d’une racine signifiant « embellir et parfaire », le Tajwid veille à donner à chaque lettre arabe son point d’articulation, ses prolongations (Madd) et ses pauses appropriées, préservant ainsi la beauté sonore et l’exactitude du sens.',
-      en: 'Derived from the root meaning "to improve and perfect," Tajweed governs letter articulation points, elongation (Madd), and proper stops so the Quran is recited accurately and melodiously as transmitted.',
-      ar: 'يهدف علم التجويد إلى صون اللسان عن الخطأ في تلاوة كتاب الله وإبراز جماله الصوتي كما نزل وتلقّاه القراء بالسند المتصل.',
-    },
-    context: {
-      fr: 'Écouter des récitateurs reconnus dans la page Coran aide beaucoup à acquérir le rythme du Tajwid.',
-      en: 'Listening closely to master reciters on the Quran page is one of the best ways to train your ear.',
-      ar: 'يساعد الاستماع المتكرر للقراء المتقنين في صفحة القرآن على تحسين التلاوة والتجويد.',
-    },
-    relatedIds: ['sourate', 'ayah'],
-  },
-  {
-    id: 'taqwa',
-    term: { fr: 'Taqwa (Piété vigilante)', en: 'Taqwa (God-Consciousness)', ar: 'التقوى' },
-    arabic: 'التَّقْوَى',
-    transliteration: 'At-Taqwā',
-    category: 'faith',
-    shortDef: {
-      fr: 'Conscience constante d’Allah qui guide vers le bien et protège des égarements.',
-      en: 'Mindful awareness of Allah that inspires uprightness and guards against harm.',
-      ar: 'وقاية النفس بطاعة الله واجتناب معاصيه مع استشعار مراقبته في كل حال.',
-    },
-    explanation: {
-      fr: 'Souvent traduite par « piété », la Taqwa signifie littéralement « se prémunir ». Elle consiste à agir avec lucidité, intégrité et humilité en gardant Allah présent dans son cœur, aussi bien en public que dans la solitude.',
-      en: 'Often translated as piety or mindfulness, Taqwa literally means placing a shield between oneself and what harms the soul. It fosters integrity, humility, and ethical awareness in both private and public life.',
-      ar: 'التقوى هي أن يجدك الله حيث أمرك ولا يفتقدك في طاعته، وأن تجعل بينك وبين ما يضرك في دينك ودنياك وقايةً من الخشية والعمل الصالح.',
-    },
-    context: {
-      fr: 'Le Coran présente la Taqwa comme la véritable mesure de noblesse auprès d’Allah (Sourate 49, verset 13).',
-      en: 'The Quran teaches that Taqwa—not status or lineage—is the true measure of honor before Allah (49:13).',
-      ar: 'جعل الله التقوى ميزان التفاضل الحقيقي بين الناس: ﴿إِنَّ أَكْرَمَكُمْ عِندَ اللَّهِ أَتْقَاكُمْ﴾.',
-    },
-    relatedIds: ['ihsan', 'iman', 'sawm', 'tawakkul'],
-  },
-  {
-    id: 'tawakkul',
-    term: { fr: 'Tawakkul (Confiance en Allah)', en: 'Tawakkul (Reliance on Allah)', ar: 'التوكل' },
-    arabic: 'التَّوَكُّل',
-    transliteration: 'At-Tawakkul',
-    category: 'faith',
-    shortDef: {
-      fr: 'Faire tous les efforts nécessaires tout en remettant sereinement le résultat à Allah.',
-      en: 'Taking responsible action while placing complete trust in Allah for the outcome.',
-      ar: 'صدق اعتماد القلب على الله في جلب المنافع ودفع المضار مع الأخذ بالأسباب المشروعة.',
-    },
-    explanation: {
-      fr: 'Le Tawakkul n’est jamais de la passivité : selon la célèbre parole prophétique « Attache ta chamelle, puis place ta confiance en Allah », il associe l’effort concret, la préparation sérieuse et la sérénité du cœur face à ce qui dépasse notre contrôle.',
-      en: 'Tawakkul is never passive resignation. Guided by the prophetic counsel "Tie your camel first, then trust in Allah," it pairs diligent effort with inner peace regarding outcomes beyond human control.',
-      ar: 'ليس التوكل تواكلاً ولا تركاً للعمل، بل هو جمعٌ متوازن بين بذل الأسباب بإتقان وتفويض النتائج إلى الله برضا وطمأنينة.',
-    },
-    context: {
-      fr: 'Il apporte un grand apaisement face à l’anxiété, aux décisions importantes et aux épreuves.',
-      en: 'A powerful antidote to anxiety when facing major decisions, uncertainty, or hardship.',
-      ar: 'يمنح التوكل سكينةً عميقةً للقلب عند الشدائد وعند الإقدام على القرارات المهمة.',
-    },
-    relatedIds: ['dua', 'taqwa', 'iman'],
-  },
+export function getGlossaryTranslation(term: GlossaryTerm, lang: Language): string {
+  if (lang === 'ar') return term.translationAr;
+  if (lang === 'en') return term.translationEn;
+  return term.translationFr;
+}
+
+export function getGlossaryDefinition(term: GlossaryTerm, lang: Language): string {
+  if (lang === 'ar') return term.definitionAr;
+  if (lang === 'en') return term.definitionEn;
+  return term.definitionFr;
+}
+
+export const islamicGlossaryData: GlossaryTerm[] = [
   {
     id: 'tawhid',
-    term: { fr: 'Tawhid (Unicité d’Allah)', en: 'Tawhid (Oneness of Allah)', ar: 'التوحيد' },
-    arabic: 'التَّوْحِيد',
-    transliteration: 'At-Tawḥīd',
-    category: 'faith',
-    shortDef: {
-      fr: 'Principe central de l’Islam : Allah est Unique dans Sa Seigneurie, Son adoration et Ses noms.',
-      en: 'The core principle of Islam: affirming the absolute Oneness of Allah.',
-      ar: 'إفراد الله تعالى بالربوبية والألوهية والأسماء والصفات، وهو أصل الإسلام وأساسه.',
-    },
-    explanation: {
-      fr: 'Le Tawhid affirme qu’Allah est le seul Créateur, Pourvoyeur et Souverain de l’univers, qu’Il est le seul digne d’adoration et qu’aucune créature ne Lui est semblable. La sourate Al-Ikhlas (n° 112) en offre l’expression la plus pure et la plus concise.',
-      en: 'Tawhid affirms that Allah alone is Creator and Sustainer, alone worthy of worship, and uniquely perfect in His names and attributes without partner or equal. Surah Al-Ikhlas (Chapter 112) captures its essence.',
-      ar: 'التوحيد هو رسالة جميع الأنبياء والمرسلين، ويقوم على الإقرار بأن الله وحده الخالق المدبّر، والمستحق للعبادة دون سواه، كما لخّصته سورة الإخلاص.',
-    },
-    context: {
-      fr: 'Tous les piliers de la foi et de la pratique reposent sur ce fondement unique.',
-      en: 'Every pillar of belief and act of worship flows directly from Tawhid.',
-      ar: 'كل العبادات والشرائع في الإسلام تنبثق من هذا الأصل العظيم.',
-    },
+    termAr: 'التَّوْحِيد',
+    transliteration: 'Tawḥīd',
+    rootAr: 'و ح د',
+    category: 'Aqidah',
+    categoryFr: 'Croyance (Aqidah)',
+    categoryEn: 'Creed (Aqidah)',
+    categoryAr: 'العقيدة',
+    translationFr: 'Unicité absolue d’Allah',
+    translationEn: 'Absolute Oneness of Allah',
+    translationAr: 'إفراد الله تعالى بالربوبية والألوهية والأسماء والصفات',
+    definitionFr:
+      'Fondement central de l’Islam affirmant qu’Allah est l’Unique Créateur, Pourvoyeur et Souverain de l’univers, seul digne d’adoration, sans associé ni égal.',
+    definitionEn:
+      'The foundational principle of Islam affirming that Allah alone is Creator, Sustainer, and worthy of worship, with no partner or equal.',
+    definitionAr:
+      'أصل الإسلام وأساسه الذي بُعث به جميع الأنبياء، وهو الإقرار بأن الله وحده الخالق المدبر المستحق للعبادة دون سواه.',
+    referenceQuoteAr: 'قُلْ هُوَ اللَّهُ أَحَدٌ ۝ اللَّهُ الصَّمَدُ',
+    referenceQuoteFr: 'Dis : Il est Allah, Unique. Allah, Le Seul à être imploré pour ce que nous désirons.',
+    referenceQuoteEn: 'Say, "He is Allah, [who is] One, Allah, the Eternal Refuge."',
+    referenceSource: 'Coran 112:1-2',
+    aliases: ['Tawhid', 'At-Tawhid', 'التوحيد'],
+    tags: ['tawhid', 'unicite', 'aqidah', 'foi', 'allah'],
     relatedIds: ['shahada', 'iman', 'ihsan'],
   },
   {
+    id: 'iman',
+    termAr: 'الإِيمَان',
+    transliteration: 'Īmān',
+    rootAr: 'أ م ن',
+    category: 'Aqidah',
+    categoryFr: 'Croyance (Aqidah)',
+    categoryEn: 'Creed (Aqidah)',
+    categoryAr: 'العقيدة',
+    translationFr: 'La Foi intérieure',
+    translationEn: 'Faith & Inner Conviction',
+    translationAr: 'التصديق الجازم بالقلب والإقرار والعمل',
+    definitionFr:
+      'Conviction profonde du cœur reposant sur les six piliers de la foi : croire en Allah, en Ses anges, en Ses livres, en Ses messagers, au Jour Dernier et au destin (Qadar).',
+    definitionEn:
+      'Deep conviction grounded in the six articles of faith: belief in Allah, His angels, His scriptures, His messengers, the Last Day, and divine decree (Qadar).',
+    definitionAr:
+      'الإيمان يقوم على ستة أركان: الإيمان بالله وملائكته وكتبه ورسله واليوم الآخر والقدر خيره وشره، وهو يزيد بالطاعة والعلم.',
+    aliases: ['Iman', 'Al-Iman', 'الإيمان'],
+    tags: ['iman', 'foi', 'croyance', 'aqidah'],
+    relatedIds: ['tawhid', 'ihsan', 'taqwa'],
+  },
+  {
+    id: 'taqwa',
+    termAr: 'التَّقْوَى',
+    transliteration: 'Taqwā',
+    rootAr: 'و ق ي',
+    category: 'Akhlaq',
+    categoryFr: 'Éthique & Sagesse',
+    categoryEn: 'Ethics & Virtues',
+    categoryAr: 'الأخلاق',
+    translationFr: 'Piété vigilante et conscience d’Allah',
+    translationEn: 'God-Consciousness & Piety',
+    translationAr: 'الوقاية بطاعة الله واجتناب معاصيه',
+    definitionFr:
+      'Conscience permanente de la présence d’Allah qui pousse le croyant vers la droiture, l’humilité et le bien tout en le protégeant de ce qui nuit à son âme.',
+    definitionEn:
+      'Mindful awareness of Allah’s presence that inspires integrity, humility, and righteousness while shielding the heart from harm.',
+    definitionAr:
+      'أن تجعل بينك وبين ما يضرك في دينك ودنياك وقايةً بامتثال أوامر الله واجتناب نواهيه مع استشعار مراقبته في السر والعلن.',
+    referenceQuoteAr: 'إِنَّ أَكْرَمَكُمْ عِندَ اللَّهِ أَتْقَاكُمْ',
+    referenceQuoteFr: 'Le plus noble d’entre vous auprès d’Allah est le plus pieux.',
+    referenceQuoteEn: 'Indeed, the most noble of you in the sight of Allah is the most righteous of you.',
+    referenceSource: 'Coran 49:13',
+    aliases: ['Taqwa', 'At-Taqwa', 'التقوى'],
+    tags: ['taqwa', 'piete', 'conscience', 'spiritualite'],
+    relatedIds: ['ihsan', 'sabr', 'tawakkul'],
+  },
+  {
+    id: 'ihsan',
+    termAr: 'الإِحْسَان',
+    transliteration: 'Iḥsān',
+    rootAr: 'ح س ن',
+    category: 'Akhlaq',
+    categoryFr: 'Éthique & Sagesse',
+    categoryEn: 'Ethics & Virtues',
+    categoryAr: 'الأخلاق',
+    translationFr: 'Excellence spirituelle et bienfaisance',
+    translationEn: 'Spiritual Excellence & Benevolence',
+    translationAr: 'إتقان العبادة ومراقبة الله والإحسان إلى الخلق',
+    definitionFr:
+      'Degré le plus élevé de la spiritualité : adorer Allah comme si on Le voyait, sachant que Lui nous voit, et accomplir chaque acte envers autrui avec soin et bonté.',
+    definitionEn:
+      'The highest dimension of faith: worshipping Allah as though you see Him, knowing that He sees you, and bringing care, beauty, and kindness to every deed.',
+    definitionAr:
+      'أعلى مراتب الدين: أن تعبد الله كأنك تراه فإن لم تكن تراه فإنه يراك، ويشمل إتقان العمل والرفق بالناس وبذل الخير.',
+    referenceQuoteAr: 'أَنْ تَعْبُدَ اللَّهَ كَأَنَّكَ تَرَاهُ، فَإِنْ لَمْ تَكُنْ تَرَاهُ فَإِنَّهُ يَرَاكَ',
+    referenceQuoteFr: 'C’est d’adorer Allah comme si tu Le voyais, car si tu ne Le vois pas, Lui certes te voit.',
+    referenceQuoteEn: 'It is to worship Allah as though you see Him, and if you cannot see Him, know that He sees you.',
+    referenceSource: 'Sahih Muslim',
+    aliases: ['Ihsan', 'Al-Ihsan', 'الإحسان'],
+    tags: ['ihsan', 'excellence', 'bienfaisance', 'spiritualite'],
+    relatedIds: ['iman', 'taqwa', 'tawhid'],
+  },
+  {
+    id: 'sabr',
+    termAr: 'الصَّبْر',
+    transliteration: 'Ṣabr',
+    rootAr: 'ص ب ر',
+    category: 'Akhlaq',
+    categoryFr: 'Éthique & Sagesse',
+    categoryEn: 'Ethics & Virtues',
+    categoryAr: 'الأخلاق',
+    translationFr: 'Patience active et persévérance',
+    translationEn: 'Steadfast Patience & Perseverance',
+    translationAr: 'حبس النفس على الطاعة وعن المعصية وعند البلاء',
+    definitionFr:
+      'Maîtrise de soi et constance dans l’effort : persévérer dans l’obéissance, résister aux tentations et accueillir les épreuves avec dignité et espérance.',
+    definitionEn:
+      'Active steadfastness of heart: staying consistent in good deeds, restraining oneself from harm, and meeting hardship with poise and hope.',
+    definitionAr:
+      'ثبات القلب والنفس على الحق، ويشمل الصبر على طاعة الله، والصبر عن معصيته، والصبر على أقداره المؤلمة دون جزع.',
+    referenceQuoteAr: 'إِنَّ اللَّهَ مَعَ الصَّابِرِينَ',
+    referenceQuoteFr: 'Certes, Allah est avec les endurants.',
+    referenceQuoteEn: 'Indeed, Allah is with the patient.',
+    referenceSource: 'Coran 2:153',
+    aliases: ['Sabr', 'As-Sabr', 'الصبر'],
+    tags: ['sabr', 'patience', 'endurance', 'epreuve'],
+    relatedIds: ['tawakkul', 'taqwa', 'dua'],
+  },
+  {
+    id: 'tawakkul',
+    termAr: 'التَّوَكُّل',
+    transliteration: 'Tawakkul',
+    rootAr: 'و ك ل',
+    category: 'Akhlaq',
+    categoryFr: 'Éthique & Sagesse',
+    categoryEn: 'Ethics & Virtues',
+    categoryAr: 'الأخلاق',
+    translationFr: 'Confiance sereine en Allah',
+    translationEn: 'Reliance & Trust in Allah',
+    translationAr: 'صدق اعتماد القلب على الله مع الأخذ بالأسباب',
+    definitionFr:
+      'Fournir tous les efforts concrets nécessaires puis remettre paisiblement l’issue à Allah. Il allie responsabilité active et apaisement intérieur.',
+    definitionEn:
+      'Taking diligent, practical steps while entrusting the final outcome peacefully to Allah, uniting responsible effort with inner serenity.',
+    definitionAr:
+      'الجمع المتوازن بين بذل الأسباب المشروعة بإتقان وتفويض النتائج إلى الله بقلب مطمئن راضٍ.',
+    referenceQuoteAr: 'وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ',
+    referenceQuoteFr: 'Et quiconque place sa confiance en Allah, Il lui suffit.',
+    referenceQuoteEn: 'And whoever relies upon Allah—then He is sufficient for him.',
+    referenceSource: 'Coran 65:3',
+    aliases: ['Tawakkul', 'At-Tawakkul', 'التوكل'],
+    tags: ['tawakkul', 'confiance', 'serenite', 'foi'],
+    relatedIds: ['sabr', 'dua', 'taqwa'],
+  },
+  {
+    id: 'barakah',
+    termAr: 'البَرَكَة',
+    transliteration: 'Barakah',
+    rootAr: 'ب ر ك',
+    category: 'Concept',
+    categoryFr: 'Concepts clés',
+    categoryEn: 'Key Concepts',
+    categoryAr: 'مفاهيم إسلامية',
+    translationFr: 'Bénédiction divine et abondance durable',
+    translationEn: 'Divine Blessing & Lasting Abundance',
+    translationAr: 'نماء الخير وثبوته بفضل الله تعالى',
+    definitionFr:
+      'Grâce placée par Allah dans un temps, un bien, un foyer ou une œuvre sincère, permettant à des moyens modestes de porter des fruits profonds et durables.',
+    definitionEn:
+      'Unseen divine blessing placed by Allah in time, provision, knowledge, or sincere work so that modest means bring abundant benefit and peace.',
+    definitionAr:
+      'الخير الإلهي الذي يحل في الوقت أو الرزق أو العلم أو الأهل، فيبارك القليل ويجعل فيه نفعاً عظيماً وأثراً طيباً.',
+    aliases: ['Baraka', 'Barakah', 'Al-Baraka', 'البركة'],
+    tags: ['barakah', 'baraka', 'benediction', 'abondance'],
+    relatedIds: ['sadaqah', 'sadaqa-jariya', 'dua'],
+  },
+  {
+    id: 'shahada',
+    termAr: 'الشَّهَادَة',
+    transliteration: 'Shahādah',
+    rootAr: 'ش ه د',
+    category: 'Ibadah',
+    categoryFr: 'Adoration (Ibadah)',
+    categoryEn: 'Worship (Ibadah)',
+    categoryAr: 'العبادات',
+    translationFr: 'Attestation de foi (1er pilier)',
+    translationEn: 'Testimony of Faith (1st Pillar)',
+    translationAr: 'الركن الأول من أركان الإسلام',
+    definitionFr:
+      'Premier pilier de l’Islam : attester sincèrement qu’il n’y a nulle divinité digne d’adoration hormis Allah et que Muhammad ﷺ est Son messager.',
+    definitionEn:
+      'The first Pillar of Islam: testifying sincerely that there is no deity worthy of worship except Allah and that Muhammad ﷺ is His Messenger.',
+    definitionAr:
+      'شهادة أن لا إله إلا الله وأن محمداً رسول الله، وهي أساس الإسلام وبوابة الدخول فيه.',
+    aliases: ['Shahada', 'Chahada', 'الشهادة', 'الشهادتان'],
+    tags: ['shahada', 'pilier', 'foi', 'attestation'],
+    relatedIds: ['tawhid', 'salat', 'iman'],
+  },
+  {
+    id: 'salat',
+    termAr: 'الصَّلَاة',
+    transliteration: 'Ṣalāt',
+    rootAr: 'ص ل و',
+    category: 'Ibadah',
+    categoryFr: 'Adoration (Ibadah)',
+    categoryEn: 'Worship (Ibadah)',
+    categoryAr: 'العبادات',
+    translationFr: 'Prière rituelle quotidienne (2e pilier)',
+    translationEn: 'Five Daily Prayers (2nd Pillar)',
+    translationAr: 'الصلوات الخمس المفروضة (الركن الثاني)',
+    definitionFr:
+      'Deuxième pilier de l’Islam réunissant cinq rendez-vous quotidiens avec Allah (Fajr, Dhuhr, Asr, Maghrib, Isha), accomplis après les ablutions face à la Qibla.',
+    definitionEn:
+      'The second Pillar of Islam: five daily prayers (Fajr, Dhuhr, Asr, Maghrib, Isha) performed after Wudu facing the Qibla, anchoring the believer’s day.',
+    definitionAr:
+      'عمود الدين والركن الثاني من أركان الإسلام، وهي خمس صلوات يومية تؤدى بعد الوضوء واستقبال القبلة في أوقات محددة.',
+    aliases: ['Salat', 'Salah', 'As-Salat', 'الصلاة'],
+    tags: ['salat', 'priere', 'pilier', 'adoration', 'fajr'],
+    relatedIds: ['wudu', 'qibla', 'adhkar', 'dua'],
+  },
+  {
     id: 'wudu',
-    term: { fr: 'Wudu (Ablutions)', en: 'Wudu (Ablution)', ar: 'الوضوء' },
-    arabic: 'الوُضُوء',
-    transliteration: 'Al-Wuḍūʾ',
-    category: 'worship',
-    shortDef: {
-      fr: 'Purification rituelle à l’eau claire effectuée avant la prière.',
-      en: 'Ritual washing with clean water performed before prayer and touching the Mushaf.',
-      ar: 'طهارة مائية مخصوصة لأعضاء محددة بنية التعبد قبل أداء الصلاة.',
-    },
-    explanation: {
-      fr: 'Le Wudu consiste à laver successivement les mains, la bouche, le nez, le visage, les avant-bras jusqu’aux coudes, à passer les mains humides sur la tête et les oreilles, puis à laver les pieds jusqu’aux chevilles. Il prépare à la fois le corps et l’esprit à se présenter devant Allah.',
-      en: 'Wudu involves washing the hands, mouth, nose, face, and arms to the elbows, wiping the head and ears, and washing the feet to the ankles. Beyond physical cleanliness, it marks a mindful transition from daily noise into prayer.',
-      ar: 'يتضمن الوضوء غسل الوجه واليدين إلى المرفقين ومسح الرأس وغسل الرجلين إلى الكعبين مع النية والترتيب، وهو مفتاح الصلاة وطهارة للبدن والروح.',
-    },
-    context: {
-      fr: 'En cas d’absence d’eau ou d’empêchement médical, l’Islam facilite la pratique via le Tayammum (ablution sèche).',
-      en: 'When water is unavailable or harmful for health reasons, dry ablution (Tayammum) is permitted.',
-      ar: 'عند فقد الماء أو العجز عن استعماله شرع الله التيمم تيسيراً ورحمةً.',
-    },
+    termAr: 'الوُضُوء',
+    transliteration: 'Wuḍūʾ',
+    rootAr: 'و ض أ',
+    category: 'Ibadah',
+    categoryFr: 'Adoration (Ibadah)',
+    categoryEn: 'Worship (Ibadah)',
+    categoryAr: 'العبادات',
+    translationFr: 'Ablutions rituelles',
+    translationEn: 'Ritual Ablution',
+    translationAr: 'الطهارة المائية قبل الصلاة',
+    definitionFr:
+      'Purification à l’eau claire (mains, visage, avant-bras, tête et pieds) effectuée avant la prière, préparant le corps et le cœur au recueillement.',
+    definitionEn:
+      'Ritual washing with clean water (hands, face, arms, head, and feet) performed prior to prayer, marking a mindful transition into worship.',
+    definitionAr:
+      'طهارة مخصوصة بالماء الطهور لغسل الوجه واليدين ومسح الرأس وغسل الرجلين، وهي شرط لصحة الصلاة وتهيئة للروح والبدن.',
+    aliases: ['Wudu', 'Woudou', 'Ablutions', 'الوضوء'],
+    tags: ['wudu', 'ablutions', 'purification', 'priere'],
     relatedIds: ['salat', 'qibla'],
   },
   {
+    id: 'qibla',
+    termAr: 'القِبْلَة',
+    transliteration: 'Qiblah',
+    rootAr: 'ق ب ل',
+    category: 'Ibadah',
+    categoryFr: 'Adoration (Ibadah)',
+    categoryEn: 'Worship (Ibadah)',
+    categoryAr: 'العبادات',
+    translationFr: 'Direction de la Kaaba pour la prière',
+    translationEn: 'Direction of the Kaaba in Makkah',
+    translationAr: 'اتجاه الكعبة المشرفة في الصلاة',
+    definitionFr:
+      'Orientation vers la Kaaba à La Mecque adoptée par tous les musulmans dans le monde lors de la Salat, symbole d’unité spirituelle autour du Dieu Unique.',
+    definitionEn:
+      'The direction of the sacred Kaaba in Makkah faced by Muslims worldwide during Salat, symbolizing spiritual unity before the One God.',
+    definitionAr:
+      'جهة الكعبة المشرفة بمكة المكرمة التي يستقبلها المسلمون في كل أنحاء الأرض عند أداء الصلاة رمزاً لوحدة الأمة.',
+    aliases: ['Qibla', 'Kibla', 'القبلة'],
+    tags: ['qibla', 'kaaba', 'mecque', 'priere'],
+    relatedIds: ['salat', 'hajj'],
+  },
+  {
     id: 'zakat',
-    term: { fr: 'Zakat (Aumône légale)', en: 'Zakat (Obligatory Almsgiving)', ar: 'الزكاة' },
-    arabic: 'الزَّكَاة',
-    transliteration: 'Az-Zakāh',
-    category: 'worship',
-    shortDef: {
-      fr: 'Troisième pilier de l’Islam : contribution annuelle obligatoire de 2,5 % pour les bénéficiaires.',
-      en: 'The third Pillar of Islam: an annual 2.5% obligatory share of qualifying wealth for those in need.',
-      ar: 'الركن الثالث من أركان الإسلام، وهي حق مالي سنوي مقدّر بنسبة 2.5% يُصرف للمستحقين.',
-    },
-    explanation: {
-      fr: 'Le mot Zakat signifie à la fois « purification » et « croissance ». Versée chaque année par les personnes dont l’épargne dépasse le Nisab, elle purifie les biens, lutte contre la précarité et renforce la justice sociale au sein de la communauté.',
-      en: 'Literally meaning both "purification" and "growth," Zakat is due annually from Muslims whose net savings exceed the Nisab threshold for a lunar year. It purifies wealth while sustaining dignity and social solidarity.',
-      ar: 'تعني الزكاة الطهارة والنماء، وهي فريضة سنوية على من بلغ ماله النصاب وحال عليه الحول، وتُصرف في المصارف الثمانية المذكورة في القرآن لتعزيز التكافل الاجتماعي.',
-    },
-    context: {
-      fr: 'Utilisez le Calculateur de Zakat du site pour estimer précisément votre montant annuel.',
-      en: 'Use the built-in Zakat Calculator page to compute your annual obligation clearly.',
-      ar: 'يمكنك الاستعانة بحاسبة الزكاة في التطبيق لتقدير زكاة أموالك بسهولة.',
-    },
-    relatedIds: ['nisab', 'sadaqah', 'baraka'],
+    termAr: 'الزَّكَاة',
+    transliteration: 'Zakāt',
+    rootAr: 'ز ك و',
+    category: 'Fiqh',
+    categoryFr: 'Jurisprudence (Fiqh)',
+    categoryEn: 'Jurisprudence (Fiqh)',
+    categoryAr: 'الفقه',
+    translationFr: 'Aumône légale obligatoire (3e pilier)',
+    translationEn: 'Obligatory Almsgiving (3rd Pillar)',
+    translationAr: 'الركن الثالث من أركان الإسلام (2.5% سنوياً)',
+    definitionFr:
+      'Troisième pilier de l’Islam signifiant « purification et croissance ». Elle correspond à 2,5 % de l’épargne annuelle dépassant le seuil du Nisab, redistribuée aux ayants droit.',
+    definitionEn:
+      'The third Pillar of Islam, meaning "purification and growth": an annual 2.5% obligatory share of qualifying wealth above the Nisab threshold distributed to eligible recipients.',
+    definitionAr:
+      'فريضة مالية سنوية بنسبة 2.5% تجب في المال الذي بلغ النصاب وحال عليه الحول، وتُصرف للمستحقين لتطهير المال وتحقيق التكافل.',
+    referenceQuoteAr: 'خُذْ مِنْ أَمْوَالِهِمْ صَدَقَةً تُطَهِّرُهُمْ وَتُزَكِّيهِم بِهَا',
+    referenceQuoteFr: 'Prélève de leurs biens une aumône par laquelle tu les purifies et les bénis.',
+    referenceQuoteEn: 'Take from their wealth a charity by which you purify them and cause them increase.',
+    referenceSource: 'Coran 9:103',
+    aliases: ['Zakat', 'Zakah', 'الزكاة'],
+    tags: ['zakat', 'aumone', 'pilier', 'nisab', 'solidarite'],
+    relatedIds: ['nisab', 'sadaqah', 'sadaqa-jariya'],
+  },
+  {
+    id: 'nisab',
+    termAr: 'النِّصَاب',
+    transliteration: 'Niṣāb',
+    rootAr: 'ن ص ب',
+    category: 'Fiqh',
+    categoryFr: 'Jurisprudence (Fiqh)',
+    categoryEn: 'Jurisprudence (Fiqh)',
+    categoryAr: 'الفقه',
+    translationFr: 'Seuil minimal déclenchant la Zakat',
+    translationEn: 'Minimum Wealth Threshold for Zakat',
+    translationAr: 'القدر المحدد من المال الذي تجب فيه الزكاة',
+    definitionFr:
+      'Seuil de richesse équivalant à 85 g d’or pur ou 595 g d’argent. Si l’épargne nette atteint ce seuil durant une année lunaire (Hawl), la Zakat devient obligatoire.',
+    definitionEn:
+      'The wealth benchmark equal to 85g of pure gold or 595g of silver. When net savings stay at or above Nisab for one lunar year (Hawl), Zakat becomes due.',
+    definitionAr:
+      'الحد الأدنى للمال الزكوي، ويُقدّر بقيمة 85 غراماً من الذهب الخالص أو 595 غراماً من الفضة عند تمام الحول الهجري.',
+    aliases: ['Nisab', 'Nissab', 'النصاب'],
+    tags: ['nisab', 'zakat', 'fiqh', 'or', 'epargne'],
+    relatedIds: ['zakat', 'sadaqah'],
+  },
+  {
+    id: 'sadaqah',
+    termAr: 'الصَّدَقَة',
+    transliteration: 'Ṣadaqah',
+    rootAr: 'ص د ق',
+    category: 'Ibadah',
+    categoryFr: 'Adoration (Ibadah)',
+    categoryEn: 'Worship (Ibadah)',
+    categoryAr: 'العبادات',
+    translationFr: 'Aumône volontaire et bienfaisance',
+    translationEn: 'Voluntary Charity & Kindness',
+    translationAr: 'الإنفاق التطوعي وكل معروف لوجه الله',
+    definitionFr:
+      'Tout don matériel ou geste désintéressé offert par amour d’Allah, sans minimum ni date imposée : aide financière, sourire, parole bienveillante ou service rendu.',
+    definitionEn:
+      'Any voluntary charitable gift or selfless act offered for Allah’s sake—whether financial aid, a warm smile, kind speech, or lending a helping hand.',
+    definitionAr:
+      'كل ما يُبذل تطوعاً ابتغاء وجه الله، وتشمل المال والطعام والكلمة الطيبة والتبسم وإعانة المحتاج.',
+    aliases: ['Sadaqah', 'Sadaqa', 'الصدقة'],
+    tags: ['sadaqah', 'aumone', 'don', 'generosite'],
+    relatedIds: ['sadaqa-jariya', 'zakat', 'barakah'],
+  },
+  {
+    id: 'sadaqa-jariya',
+    termAr: 'الصَّدَقَة الجَارِيَة',
+    transliteration: 'Ṣadaqah Jāriyah',
+    rootAr: 'ص د ق / ج ر ي',
+    category: 'Ibadah',
+    categoryFr: 'Adoration (Ibadah)',
+    categoryEn: 'Worship (Ibadah)',
+    categoryAr: 'العبادات',
+    translationFr: 'Aumône continue à bénéfice durable',
+    translationEn: 'Ongoing Charity of Lasting Benefit',
+    translationAr: 'الصدقة المستمر نفعها وأجرها',
+    definitionFr:
+      'Don ou projet utile (puits d’eau potable, école, mosquée, savoir bénéfique transmis) dont les bienfaits et la récompense se poursuivent durablement dans le temps.',
+    definitionEn:
+      'A lasting charitable endowment—such as building a clean water well, school, or sharing beneficial knowledge—whose benefit and reward continue long-term.',
+    definitionAr:
+      'عمل خيري يدوم نفعه للناس كحفر بئر أو بناء مسجد أو نشر علم نافع، فيستمر أجره للمتصدق في حياته وبعد وفاته.',
+    referenceQuoteAr: 'إِذَا مَاتَ الإِنْسَانُ انْقَطَعَ عَمَلُهُ إِلَّا مِنْ ثَلَاثٍ: صَدَقَةٍ جَارِيَةٍ، أَوْ عِلْمٍ يُنْتَفَعُ بِهِ، أَوْ وَلَدٍ صَالِحٍ يَدْعُو لَهُ',
+    referenceQuoteFr: 'Lorsque le fils d’Adam meurt, ses œuvres s’interrompent sauf trois : une aumône continue, un savoir bénéfique ou un enfant pieux qui prie pour lui.',
+    referenceQuoteEn: 'When a person dies, their deeds end except for three: ongoing charity, beneficial knowledge, or a righteous child who prays for them.',
+    referenceSource: 'Sahih Muslim',
+    aliases: ['Sadaqa Jariya', 'Sadaqah Jariyah', 'الصدقة الجارية'],
+    tags: ['sadaqa jariya', 'puits', 'don', 'aumone continue'],
+    relatedIds: ['sadaqah', 'barakah', 'zakat'],
+  },
+  {
+    id: 'sawm',
+    termAr: 'الصَّوْم',
+    transliteration: 'Ṣawm',
+    rootAr: 'ص و م',
+    category: 'Ibadah',
+    categoryFr: 'Adoration (Ibadah)',
+    categoryEn: 'Worship (Ibadah)',
+    categoryAr: 'العبادات',
+    translationFr: 'Jeûne du mois de Ramadan (4e pilier)',
+    translationEn: 'Fasting in Ramadan (4th Pillar)',
+    translationAr: 'صيام شهر رمضان (الركن الرابع)',
+    definitionFr:
+      'Quatrième pilier de l’Islam : s’abstenir de manger et de boire de l’aube au coucher du soleil durant Ramadan, tout en cultivant maîtrise de soi, piété et partage.',
+    definitionEn:
+      'The fourth Pillar of Islam: abstaining from food and drink from dawn to sunset during Ramadan while nurturing patience, empathy, and God-consciousness.',
+    definitionAr:
+      'الإمساك عن المفطرات من طلوع الفجر إلى غروب الشمس بنية التعبد خلال شهر رمضان، لتربية النفس على التقوى والصبر.',
+    aliases: ['Sawm', 'Siyam', 'Jeune', 'الصوم', 'الصيام'],
+    tags: ['sawm', 'ramadan', 'jeune', 'pilier'],
+    relatedIds: ['taqwa', 'zakat', 'adhkar'],
+  },
+  {
+    id: 'hajj',
+    termAr: 'الحَجّ',
+    transliteration: 'Ḥajj',
+    rootAr: 'ح ج ج',
+    category: 'Ibadah',
+    categoryFr: 'Adoration (Ibadah)',
+    categoryEn: 'Worship (Ibadah)',
+    categoryAr: 'العبادات',
+    translationFr: 'Grand pèlerinage à La Mecque (5e pilier)',
+    translationEn: 'Sacred Pilgrimage to Makkah (5th Pillar)',
+    translationAr: 'قصد بيت الله الحرام لأداء المناسك (الركن الخامس)',
+    definitionFr:
+      'Cinquième pilier de l’Islam, accompli une fois dans la vie par tout musulman qui en a la capacité physique et financière durant le mois de Dhul-Hijjah.',
+    definitionEn:
+      'The fifth Pillar of Islam, performed once in a lifetime during Dhul-Hijjah by every Muslim who is physically and financially able.',
+    definitionAr:
+      'الركن الخامس من أركان الإسلام، يجب مرةً في العمر على المستطيع في شهر ذي الحجة، وتتجلى فيه وحدة الأمة ومساواتها.',
+    aliases: ['Hajj', 'Hadj', 'الحج'],
+    tags: ['hajj', 'pelerinage', 'mecque', 'pilier'],
+    relatedIds: ['qibla', 'shahada', 'sawm'],
+  },
+  {
+    id: 'dua',
+    termAr: 'الدُّعَاء',
+    transliteration: 'Duʿāʾ',
+    rootAr: 'د ع و',
+    category: 'Ibadah',
+    categoryFr: 'Adoration (Ibadah)',
+    categoryEn: 'Worship (Ibadah)',
+    categoryAr: 'العبادات',
+    translationFr: 'Invocation personnelle adressée à Allah',
+    translationEn: 'Personal Supplication to Allah',
+    translationAr: 'مناجاة الله وسؤاله الخير والعون',
+    definitionFr:
+      'Appel intime et direct adressé à Allah à tout moment et dans toute langue pour demander guidance, miséricorde, apaisement ou secours.',
+    definitionEn:
+      'Direct, heartfelt supplication calling upon Allah at any time and in any language for guidance, mercy, strength, or gratitude.',
+    definitionAr:
+      'توجه العبد إلى ربه بالسؤال والرجاء في كل وقت وبأي لغة، وقد وصفه النبي ﷺ بأنه هو العبادة.',
+    referenceQuoteAr: 'وَإِذَا سَأَلَكَ عِبَادِي عَنِّي فَإِنِّي قَرِيبٌ أُجِيبُ دَعْوَةَ الدَّاعِ إِذَا دَعَانِ',
+    referenceQuoteFr: 'Et quand Mes serviteurs t’interrogent sur Moi, alors Je suis tout proche : Je réponds à l’appel de celui qui Me prie quand il Me prie.',
+    referenceQuoteEn: 'And when My servants ask you concerning Me—indeed I am near. I respond to the invocation of the supplicant when he calls upon Me.',
+    referenceSource: 'Coran 2:186',
+    aliases: ['Dua', 'Doua', 'Du’a', 'الدعاء'],
+    tags: ['dua', 'invocation', 'priere', 'adoration'],
+    relatedIds: ['adhkar', 'tawakkul', 'salat'],
+  },
+  {
+    id: 'adhkar',
+    termAr: 'الأَذْكَار',
+    transliteration: 'Adhkār (Dhikr)',
+    rootAr: 'ذ ك ر',
+    category: 'Ibadah',
+    categoryFr: 'Adoration (Ibadah)',
+    categoryEn: 'Worship (Ibadah)',
+    categoryAr: 'العبادات',
+    translationFr: 'Évocations et rappels quotidiens d’Allah',
+    translationEn: 'Daily Remembrances of Allah',
+    translationAr: 'أذكار الصباح والمساء وما بعد الصلاة',
+    definitionFr:
+      'Louanges et invocations prophétiques récitées matin, soir et après la prière (SubhanAllah, Alhamdulillah, Allahu Akbar) pour entretenir la sérénité du cœur.',
+    definitionEn:
+      'Prophetic remembrances and praises recited morning, evening, and after prayer (SubhanAllah, Alhamdulillah, Allahu Akbar) to bring peace to the heart.',
+    definitionAr:
+      'صيغ مأثورة من التسبيح والتحميد والتكبير والدعاء تُحافظ على طمأنينة القلب وصلته الدائمة بالله.',
+    referenceQuoteAr: 'أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ',
+    referenceQuoteFr: 'N’est-ce point par l’évocation d’Allah que se tranquillisent les cœurs ?',
+    referenceQuoteEn: 'Unquestionably, by the remembrance of Allah hearts are assured.',
+    referenceSource: 'Coran 13:28',
+    aliases: ['Adhkar', 'Dhikr', 'Zikr', 'الأذكار', 'الذكر'],
+    tags: ['adhkar', 'dhikr', 'rappel', 'matin', 'soir'],
+    relatedIds: ['dua', 'salat', 'taqwa'],
+  },
+  {
+    id: 'sourate',
+    termAr: 'السُّورَة',
+    transliteration: 'Sūrah',
+    rootAr: 'س و ر',
+    category: 'Quran & Sunnah',
+    categoryFr: 'Coran & Hadith',
+    categoryEn: 'Quran & Hadith',
+    categoryAr: 'القرآن والحديث',
+    translationFr: 'Chapitre du Noble Coran',
+    translationEn: 'Chapter of the Noble Quran',
+    translationAr: 'أحد فصول القرآن الكريم الـ 114',
+    definitionFr:
+      'Chacun des 114 chapitres composant le Coran, classés en sourates mecquoises (axées sur la foi) et médinoises (axées sur la vie communautaire et l’éthique).',
+    definitionEn:
+      'One of the 114 chapters of the Quran, categorized as Makkan (centered on faith and reflection) or Madinan (guiding community life and ethics).',
+    definitionAr:
+      'طائفة مستقلة من آيات القرآن الكريم عددها 114 سورة، تبدأ بالفاتحة وتنتهي بالناس، وتنقسم إلى مكية ومدنية.',
+    aliases: ['Sourate', 'Surah', 'Soura', 'السورة'],
+    tags: ['sourate', 'surah', 'coran', 'chapitre'],
+    relatedIds: ['ayah', 'tafsir', 'tajwid'],
+  },
+  {
+    id: 'ayah',
+    termAr: 'آيَة',
+    transliteration: 'Āyah',
+    rootAr: 'أ ي ي',
+    category: 'Quran & Sunnah',
+    categoryFr: 'Coran & Hadith',
+    categoryEn: 'Quran & Hadith',
+    categoryAr: 'القرآن والحديث',
+    translationFr: 'Verset du Coran (« signe »)',
+    translationEn: 'Verse of the Quran ("Sign")',
+    translationAr: 'آية قرآنية (معناها اللغوي العلامة)',
+    definitionFr:
+      'Unité textuelle d’une sourate coranique. Le mot signifie également « signe », invitant à méditer chaque passage comme une lumière et une preuve de sagesse.',
+    definitionEn:
+      'An individual verse within a Quranic Surah. Literally meaning "sign," each Ayah invites contemplation and reflects divine wisdom.',
+    definitionAr:
+      'جملة أو مقطع من سورة قرآنية، وسميت آية لأنها علامة دالة على صدق الوحي وإعجاز كلام الله، وعدد آيات القرآن 6236 آية.',
+    aliases: ['Ayah', 'Ayat', 'Verset', 'آية', 'آيات'],
+    tags: ['ayah', 'verset', 'coran', 'signe'],
+    relatedIds: ['sourate', 'tafsir', 'tajwid'],
+  },
+  {
+    id: 'tafsir',
+    termAr: 'التَّفْسِير',
+    transliteration: 'Tafsīr',
+    rootAr: 'ف س ر',
+    category: 'Quran & Sunnah',
+    categoryFr: 'Coran & Hadith',
+    categoryEn: 'Quran & Hadith',
+    categoryAr: 'القرآن والحديث',
+    translationFr: 'Exégèse et explication du Coran',
+    translationEn: 'Scholarly Exegesis of the Quran',
+    translationAr: 'علم بيان معاني القرآن ومقاصده',
+    definitionFr:
+      'Discipline savante qui éclaire le sens des versets coraniques à travers le Coran lui-même, les hadiths authentiques, le contexte de révélation et la langue arabe.',
+    definitionEn:
+      'The scholarly discipline of clarifying Quranic meanings using Quranic cross-references, authentic Hadith, historical context, and classical Arabic.',
+    definitionAr:
+      'العلم الذي يوضح معاني آيات القرآن وأسباب نزولها وهداياتها اعتماداً على القرآن والسنة وأقوال الصحابة واللغة العربية.',
+    aliases: ['Tafsir', 'At-Tafsir', 'التفسير'],
+    tags: ['tafsir', 'exegese', 'coran', 'comprehension'],
+    relatedIds: ['sourate', 'ayah', 'hadith'],
+  },
+  {
+    id: 'tajwid',
+    termAr: 'التَّجْوِيد',
+    transliteration: 'Tajwīd',
+    rootAr: 'ج و د',
+    category: 'Quran & Sunnah',
+    categoryFr: 'Coran & Hadith',
+    categoryEn: 'Quran & Hadith',
+    categoryAr: 'القرآن والحديث',
+    translationFr: 'Art et règles de récitation du Coran',
+    translationEn: 'Rules of Precise Quranic Recitation',
+    translationAr: 'إتقان نطق الحروف ومخارجها عند تلاوة القرآن',
+    definitionFr:
+      'Ensemble des règles phonétiques donnant à chaque lettre arabe son point d’articulation, ses prolongations et ses pauses afin de préserver la beauté et l’exactitude du Coran.',
+    definitionEn:
+      'The phonetic rules governing letter articulation, elongations, and pauses so the Quran is recited accurately and melodiously as transmitted.',
+    definitionAr:
+      'إخراج كل حرف قرآني من مخرجه الصحيح وإعطاؤه حقه من الصفات والمدود لصون اللسان عن اللحن وإبراز جمال التلاوة.',
+    aliases: ['Tajwid', 'Tajweed', 'التجويد'],
+    tags: ['tajwid', 'recitation', 'coran', 'prononciation'],
+    relatedIds: ['sourate', 'ayah'],
+  },
+  {
+    id: 'hadith',
+    termAr: 'الحَدِيث',
+    transliteration: 'Ḥadīth',
+    rootAr: 'ح د ث',
+    category: 'Quran & Sunnah',
+    categoryFr: 'Coran & Hadith',
+    categoryEn: 'Quran & Hadith',
+    categoryAr: 'القرآن والحديث',
+    translationFr: 'Parole ou acte rapporté du Prophète ﷺ',
+    translationEn: 'Recorded Saying or Action of the Prophet ﷺ',
+    translationAr: 'ما أُضيف إلى النبي ﷺ من قول أو فعل أو تقرير',
+    definitionFr:
+      'Deuxième source fondamentale de l’Islam après le Coran, transmise par des chaînes vérifiées (Isnad). Les récits rigoureusement authentifiés sont qualifiés de « Sahih ».',
+    definitionEn:
+      'The second primary source of Islamic guidance after the Quran, rigorously verified through chains of narration (Isnad), with the highest grade called Sahih.',
+    definitionAr:
+      'المصدر الثاني للتشريع الإسلامي بعد القرآن الكريم، وقد اعتنى المحدثون بتمحيص أسانيده ومتونه مثل صحيحي البخاري ومسلم.',
+    aliases: ['Hadith', 'Hadiths', 'Sahih', 'الحديث'],
+    tags: ['hadith', 'sunnah', 'prophete', 'sahih'],
+    relatedIds: ['sunna', 'sira', 'tafsir'],
+  },
+  {
+    id: 'sunna',
+    termAr: 'السُّنَّة',
+    transliteration: 'Sunnah',
+    rootAr: 'س ن ن',
+    category: 'Quran & Sunnah',
+    categoryFr: 'Coran & Hadith',
+    categoryEn: 'Quran & Hadith',
+    categoryAr: 'القرآن والحديث',
+    translationFr: 'Voie vivante et pratiques du Prophète ﷺ',
+    translationEn: 'Prophetic Tradition & Way of Life',
+    translationAr: 'الهدي العملي والمنهج النبوي الشريف',
+    definitionFr:
+      'Mise en pratique vivante du Coran illustrée par le Prophète Muhammad ﷺ dans l’adoration, l’éthique familiale et sociale. En Fiqh, désigne aussi les actes recommandés.',
+    definitionEn:
+      'The lived example of the Prophet Muhammad ﷺ showing how Quranic teachings apply to worship, family, and character; in jurisprudence, also refers to recommended deeds.',
+    definitionAr:
+      'التطبيق العملي للقرآن في حياة النبي ﷺ وهديه في العبادات والأخلاق، وتُطلق فقهياً كذلك على الأعمال المستحبة.',
+    aliases: ['Sunna', 'Sunnah', 'Sounnah', 'السنة'],
+    tags: ['sunna', 'sunnah', 'prophete', 'tradition'],
+    relatedIds: ['hadith', 'sira', 'ihsan'],
+  },
+  {
+    id: 'sira',
+    termAr: 'السِّيرَة النَّبَوِيَّة',
+    transliteration: 'Sīrah',
+    rootAr: 'س ي ر',
+    category: 'Quran & Sunnah',
+    categoryFr: 'Coran & Hadith',
+    categoryEn: 'Quran & Hadith',
+    categoryAr: 'القرآن والحديث',
+    translationFr: 'Biographie du Prophète Muhammad ﷺ',
+    translationEn: 'Biography of the Prophet Muhammad ﷺ',
+    translationAr: 'تاريخ حياة النبي ﷺ ومواقفه وأخلاقه',
+    definitionFr:
+      'Récit historique et spirituel de la vie du Prophète ﷺ, de La Mecque à l’Hégire vers Médine, éclairant le contexte vécu des versets coraniques et des hadiths.',
+    definitionEn:
+      'The historical and spiritual biography of the Prophet ﷺ from Makkah through the Hijrah to Madinah, providing living context for the Quran and Hadith.',
+    definitionAr:
+      'دراسة مسيرة النبي ﷺ منذ مولده وحتى وفاته وما تضمنته من دعوة ورحمة وصبر وحكمة في مكة والمدينة.',
+    aliases: ['Sira', 'Seerah', 'Sirah', 'السيرة'],
+    tags: ['sira', 'biographie', 'prophete', 'histoire'],
+    relatedIds: ['sunna', 'hadith', 'tafsir'],
+  },
+  {
+    id: 'fiqh',
+    termAr: 'الفِقْه',
+    transliteration: 'Fiqh',
+    rootAr: 'ف ق ه',
+    category: 'Fiqh',
+    categoryFr: 'Jurisprudence (Fiqh)',
+    categoryEn: 'Jurisprudence (Fiqh)',
+    categoryAr: 'الفقه',
+    translationFr: 'Compréhension approfondie et jurisprudence pratique',
+    translationEn: 'Deep Understanding & Practical Jurisprudence',
+    translationAr: 'العلم بالأحكام الشرعية العملية من أدلتها',
+    definitionFr:
+      'Science pratique déduisant du Coran et de la Sunna les règles concrètes de l’adoration (prière, jeûne, Zakat) et des interactions humaines dans le respect de la justice et de la facilité.',
+    definitionEn:
+      'The practical discipline deriving guidelines for worship (prayer, fasting, Zakat) and everyday ethics from the Quran and Sunnah with balance and mercy.',
+    definitionAr:
+      'معرفة الأحكام الشرعية العملية المكتسبة من أدلتها التفصيلية في العبادات والمعاملات لتحقيق التوازن واليسر والعدل.',
+    aliases: ['Fiqh', 'Al-Fiqh', 'الفقه'],
+    tags: ['fiqh', 'jurisprudence', 'pratique', 'droit'],
+    relatedIds: ['zakat', 'nisab', 'salat'],
   },
 ];

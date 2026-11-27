@@ -3,25 +3,22 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Clock, Navigation, MapPin, Compass, RotateCcw, Volume2, VolumeX, CheckCircle, Info, Heart, ChevronRight, HelpCircle, BellRing, Bell } from 'lucide-react';
 import { Language } from '../types';
 import PrayerNotificationSettings from '../components/PrayerNotificationSettings';
+import {
+  calculatePrayerTimes,
+  loadNotificationSettings,
+  prayerCitiesData as citiesData,
+  type PrayerNotificationSettings as PrayerNotificationSettingsType,
+} from '../lib/prayer-notification-service';
 
 interface PrayersProps {
   lang: Language;
 }
 
-const citiesData: Record<string, { lat: number; lng: number; timezone: number; country: string; names: Record<Language, string> }> = {
-  mecca: { lat: 21.4225, lng: 39.8262, timezone: 3, country: "Saudi Arabia", names: { fr: "La Mecque", en: "Mecca", ar: "مكة المكرمة" } },
-  paris: { lat: 48.8566, lng: 2.3522, timezone: 2, country: "France", names: { fr: "Paris", en: "Paris", ar: "باريس" } },
-  brussels: { lat: 50.8503, lng: 4.3517, timezone: 2, country: "Belgium", names: { fr: "Bruxelles", en: "Brussels", ar: "بروكسل" } },
-  london: { lat: 51.5074, lng: -0.1278, timezone: 1, country: "UK", names: { fr: "Londres", en: "London", ar: "لندن" } },
-  casablanca: { lat: 33.5731, lng: -7.5898, timezone: 1, country: "Morocco", names: { fr: "Casablanca", en: "Casablanca", ar: "الدار البيضاء" } },
-  dakar: { lat: 14.7167, lng: -17.4677, timezone: 0, country: "Senegal", names: { fr: "Dakar", en: "Dakar", ar: "داكار" } },
-  montreal: { lat: 45.5017, lng: -73.5673, timezone: -4, country: "Canada", names: { fr: "Montréal", en: "Montreal", ar: "مونتريال" } }
-};
-
 export default function Prayers({ lang }: PrayersProps) {
   const [activeTab, setActiveTab] = useState<'times' | 'guide' | 'adhan' | 'qibla' | 'dhikr' | 'notifications'>('times');
-  const [selectedCity, setSelectedCity] = useState<string>('paris');
-  const [calcMethod, setCalcMethod] = useState<'uoif' | 'mwl' | 'egypt'>('mwl');
+  const [notifSettings, setNotifSettings] = useState<PrayerNotificationSettingsType>(() => loadNotificationSettings());
+  const [selectedCity, setSelectedCity] = useState<string>(() => loadNotificationSettings().selectedCity || 'paris');
+  const [calcMethod, setCalcMethod] = useState<'uoif' | 'mwl' | 'egypt'>(() => loadNotificationSettings().calcMethod || 'mwl');
   const [currentTime, setCurrentTime] = useState<Date>(new Date());
   
   // Compass state
@@ -116,42 +113,7 @@ export default function Prayers({ lang }: PrayersProps) {
     };
   }, [adhanAudio]);
 
-  // Simple static prayer times generator based on coordinates & timezone for realistic values
-  const getPrayerTimesForCity = (cityId: string, method: string) => {
-    const city = citiesData[cityId];
-    if (!city) return { fajr: "05:12", chourouk: "06:45", dhouhr: "12:35", asr: "16:15", maghrib: "19:42", isha: "21:15" };
-    
-    // Deterministic offset based on latitude and longitude
-    const latFactor = city.lat / 10;
-    const lngFactor = city.lng / 15;
-    const methodOffset = method === 'uoif' ? -15 : method === 'egypt' ? 5 : 0;
-
-    const baseFajrMinutes = 300 + Math.round(latFactor * 10) + methodOffset; // around 05:00
-    const baseChouroukMinutes = baseFajrMinutes + 90; // around 06:30
-    const baseDhouhrMinutes = 750 + Math.round(lngFactor * 4); // around 12:30
-    const baseAsrMinutes = baseDhouhrMinutes + 220 + Math.round(latFactor * 5); // around 16:10
-    const baseMaghribMinutes = baseDhouhrMinutes + 430 - Math.round(latFactor * 8); // around 19:40
-    const baseIshaMinutes = baseMaghribMinutes + 90 - methodOffset; // around 21:10
-
-    const formatMinutes = (totalMin: number) => {
-      let min = Math.round(totalMin) % 1440;
-      if (min < 0) min += 1440;
-      const hours = String(Math.floor(min / 60)).padStart(2, '0');
-      const mins = String(min % 60).padStart(2, '0');
-      return `${hours}:${mins}`;
-    };
-
-    return {
-      fajr: formatMinutes(baseFajrMinutes),
-      chourouk: formatMinutes(baseChouroukMinutes),
-      dhouhr: formatMinutes(baseDhouhrMinutes),
-      asr: formatMinutes(baseAsrMinutes),
-      maghrib: formatMinutes(baseMaghribMinutes),
-      isha: formatMinutes(baseIshaMinutes)
-    };
-  };
-
-  const times = getPrayerTimesForCity(selectedCity, calcMethod);
+  const times = calculatePrayerTimes(selectedCity, calcMethod);
 
   // Countdown calculations
   const getNextPrayer = () => {
@@ -422,6 +384,42 @@ export default function Prayers({ lang }: PrayersProps) {
                     </span>
                   </div>
                 </div>
+
+                {/* Quick Push Reminder Status Button */}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('notifications')}
+                  className="w-full min-h-[56px] p-4 rounded-2xl bg-zinc-950/80 hover:bg-zinc-950 border border-gold-main/30 hover:border-gold-main/60 transition-all flex items-center justify-between gap-3 text-start cursor-pointer"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className={`p-2 rounded-xl border ${notifSettings.enabled ? 'bg-emerald-main/20 border-emerald-main/40 text-emerald-light' : 'bg-gold-main/15 border-gold-main/30 text-gold-main'}`}>
+                      <BellRing className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <p className="text-xs font-bold text-white">
+                        {notifSettings.enabled
+                          ? lang === 'ar'
+                            ? 'تذكيرات الصلاة مفعلة'
+                            : lang === 'en'
+                              ? 'Prayer push alerts active'
+                              : 'Rappels Push actifs'
+                          : lang === 'ar'
+                            ? 'تفعيل إشعارات الصلاة (FCM)'
+                            : lang === 'en'
+                              ? 'Enable Prayer Push Alerts'
+                              : 'Activer les rappels Push (FCM)'}
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {lang === 'ar'
+                          ? 'اضغط لإدارة إعدادات Firebase Messaging'
+                          : lang === 'en'
+                            ? 'Manage Firebase Cloud Messaging reminders'
+                            : 'Gérer vos rappels quotidiens Firebase'}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className={`w-4 h-4 text-gold-main shrink-0 ${isAr ? 'rotate-180' : ''}`} />
+                </button>
               </div>
 
               {/* Schedules Grid Side */}
@@ -466,6 +464,7 @@ export default function Prayers({ lang }: PrayersProps) {
                     lang={lang}
                     selectedCity={selectedCity}
                     calcMethod={calcMethod}
+                    onSettingsChange={setNotifSettings}
                   />
                 </div>
               </div>
@@ -485,6 +484,7 @@ export default function Prayers({ lang }: PrayersProps) {
                 lang={lang}
                 selectedCity={selectedCity}
                 calcMethod={calcMethod}
+                onSettingsChange={setNotifSettings}
               />
             </motion.div>
           )}

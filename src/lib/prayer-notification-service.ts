@@ -153,6 +153,126 @@ export const playPrayerChime = () => {
   }
 };
 
+const NOTIFICATION_ICON = '/prayer-push-icon.svg';
+
+function getLocalDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatTotalMinutes(totalMin: number): string {
+  const wrapped = ((Math.round(totalMin) % 1440) + 1440) % 1440;
+  const h = String(Math.floor(wrapped / 60)).padStart(2, '0');
+  const m = String(wrapped % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+export interface NextScheduledReminder {
+  prayerKey: 'fajr' | 'chourouk' | 'dhouhr' | 'asr' | 'maghrib' | 'isha';
+  prayerLabel: string;
+  prayerTime: string;
+  alertTime: string;
+  minutesRemaining: number;
+  isTomorrow: boolean;
+}
+
+export const getNextScheduledPrayerReminder = (
+  settings: PrayerNotificationSettings,
+  lang: Language = 'fr',
+  now: Date = new Date(),
+): NextScheduledReminder | null => {
+  const times = calculatePrayerTimes(settings.selectedCity, settings.calcMethod);
+  const currentTotalMin = now.getHours() * 60 + now.getMinutes();
+
+  const prayers: Array<{
+    key: 'fajr' | 'chourouk' | 'dhouhr' | 'asr' | 'maghrib' | 'isha';
+    label: Record<Language, string>;
+    timeStr: string;
+  }> = [
+    { key: 'fajr', label: { fr: 'Fajr', en: 'Fajr', ar: 'الفجر' }, timeStr: times.fajr },
+    { key: 'chourouk', label: { fr: 'Chourouk', en: 'Sunrise', ar: 'الشروق' }, timeStr: times.chourouk },
+    { key: 'dhouhr', label: { fr: 'Dhouhr', en: 'Dhuhr', ar: 'الظهر' }, timeStr: times.dhouhr },
+    { key: 'asr', label: { fr: 'Asr', en: 'Asr', ar: 'العصر' }, timeStr: times.asr },
+    { key: 'maghrib', label: { fr: 'Maghrib', en: 'Maghrib', ar: 'المغرب' }, timeStr: times.maghrib },
+    { key: 'isha', label: { fr: 'Isha', en: 'Isha', ar: 'العشاء' }, timeStr: times.isha },
+  ];
+
+  const enabledPrayers = prayers.filter((p) => Boolean(settings[p.key]));
+  if (enabledPrayers.length === 0) return null;
+
+  let best: NextScheduledReminder | null = null;
+
+  for (const p of enabledPrayers) {
+    const [h, m] = p.timeStr.split(':').map(Number);
+    const prayerTotalMin = h * 60 + m;
+    const alertTotalMin = (((prayerTotalMin - settings.advanceMinutes) % 1440) + 1440) % 1440;
+    const isTomorrow = alertTotalMin <= currentTotalMin;
+    const diff = isTomorrow
+      ? 1440 - currentTotalMin + alertTotalMin
+      : alertTotalMin - currentTotalMin;
+
+    if (!best || diff < best.minutesRemaining) {
+      best = {
+        prayerKey: p.key,
+        prayerLabel: p.label[lang],
+        prayerTime: p.timeStr,
+        alertTime: formatTotalMinutes(alertTotalMin),
+        minutesRemaining: diff,
+        isTomorrow,
+      };
+    }
+  }
+
+  return best;
+};
+
+async function displayLocalNotification(
+  title: string,
+  body: string,
+  tag: string,
+  data?: Record<string, string>,
+): Promise<boolean> {
+  if (!isNotificationSupported() || Notification.permission !== 'granted') {
+    return false;
+  }
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg =
+        (await navigator.serviceWorker.getRegistration('/firebase-cloud-messaging-push-scope')) ||
+        (await navigator.serviceWorker.getRegistration('/'));
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, {
+          body,
+          icon: NOTIFICATION_ICON,
+          badge: NOTIFICATION_ICON,
+          tag,
+          data: { url: '/#prayers', ...(data || {}) },
+        });
+        return true;
+      }
+    }
+  } catch {
+    // Fall through to window Notification constructor
+  }
+
+  try {
+    new Notification(title, {
+      body,
+      icon: NOTIFICATION_ICON,
+      badge: NOTIFICATION_ICON,
+      tag,
+      silent: false,
+    });
+    return true;
+  } catch (err) {
+    console.warn('Notification constructor failed:', err);
+    return false;
+  }
+}
+
 /**
  * Triggers a browser test notification to confirm setup
  */
@@ -173,10 +293,10 @@ export const sendTestNotification = async (lang: Language = 'fr'): Promise<boole
   playPrayerChime();
 
   const title = lang === 'ar'
-    ? '🕌 تذكير مواقيت الصلاة (اختبار ناجح)'
+    ? 'تذكير مواقيت الصلاة (اختبار ناجح)'
     : lang === 'en'
-      ? '🕌 Prayer Times Reminder (Test Successful)'
-      : '🕌 Rappel des Heures de Prière (Test réussi)';
+      ? 'Prayer Times Reminder (Test Successful)'
+      : 'Rappel des Heures de Prière (Test réussi)';
 
   const body = lang === 'ar'
     ? 'تم تفعيل التنبيهات بنجاح. ستتلقى تذكيراً عند حلول مواقيت الصلاة المحددة.'
@@ -184,19 +304,7 @@ export const sendTestNotification = async (lang: Language = 'fr'): Promise<boole
       ? 'Notifications successfully enabled! You will be reminded when prayer times arrive.'
       : 'Les notifications sont bien activées ! Vous recevrez un rappel aux heures de prière choisies.';
 
-  try {
-    new Notification(title, {
-      body,
-      icon: '/favicon.ico',
-      badge: '/favicon.ico',
-      tag: 'prayer-test-notification',
-      silent: false
-    });
-    return true;
-  } catch (e) {
-    console.warn('Notification constructor failed:', e);
-    return false;
-  }
+  return displayLocalNotification(title, body, 'prayer-test-notification');
 };
 
 /**
@@ -212,10 +320,8 @@ export const checkPrayerNotifications = (
 
   const times = calculatePrayerTimes(settings.selectedCity, settings.calcMethod);
   const now = new Date();
-  const currentHours = now.getHours();
-  const currentMinutes = now.getMinutes();
-  const currentTotalMin = currentHours * 60 + currentMinutes;
-  const todayDateStr = now.toISOString().split('T')[0];
+  const currentTotalMin = now.getHours() * 60 + now.getMinutes();
+  const todayDateStr = getLocalDateKey(now);
 
   const prayers: Array<{ key: keyof PrayerNotificationSettings; nameFr: string; nameEn: string; nameAr: string; timeStr: string }> = [
     { key: 'fajr', nameFr: 'Fajr (Aube)', nameEn: 'Fajr (Dawn)', nameAr: 'صلاة الفجر', timeStr: times.fajr },
@@ -227,62 +333,51 @@ export const checkPrayerNotifications = (
   ];
 
   for (const p of prayers) {
-    // Only check if user enabled this specific prayer
     if (!settings[p.key]) continue;
 
     const [h, m] = p.timeStr.split(':').map(Number);
     const prayerTotalMin = h * 60 + m;
-    const targetMin = prayerTotalMin - settings.advanceMinutes;
+    const targetMin = (((prayerTotalMin - settings.advanceMinutes) % 1440) + 1440) % 1440;
 
-    // Is it time? (exact minute match)
     if (currentTotalMin === targetMin) {
       const notificationTagKey = `${p.key}_${todayDateStr}_advance_${settings.advanceMinutes}`;
 
       if (settings.lastNotifiedKey === notificationTagKey) {
-        continue; // Already notified for this exact prayer time today
+        continue;
       }
 
-      // Mark notified
       settings.lastNotifiedKey = notificationTagKey;
       saveNotificationSettings(settings);
 
-      // Play chime if enabled
       if (settings.soundEnabled) {
         playPrayerChime();
       }
 
-      // Compose message
       const isAdvance = settings.advanceMinutes > 0;
       let title = '';
       let body = '';
 
       if (lang === 'ar') {
         title = isAdvance
-          ? `⏳ اقتراب ${p.nameAr} (${settings.advanceMinutes} دقائق)`
-          : `🕌 حان الآن وقت ${p.nameAr} (${p.timeStr})`;
-        body = `حي على الصلاة، حي على الفلاح. تقبل الله منا ومنكم صالح الأعمال.`;
+          ? `اقتراب ${p.nameAr} (${settings.advanceMinutes} دقائق)`
+          : `حان الآن وقت ${p.nameAr} (${p.timeStr})`;
+        body = 'حي على الصلاة، حي على الفلاح. تقبل الله منا ومنكم صالح الأعمال.';
       } else if (lang === 'en') {
         title = isAdvance
-          ? `⏳ ${p.nameEn} prayer in ${settings.advanceMinutes} minutes`
-          : `🕌 It is now time for ${p.nameEn} (${p.timeStr})`;
-        body = `Hayya 'ala-s-Salah. May Allah accept our prayers and righteous deeds.`;
+          ? `${p.nameEn} prayer in ${settings.advanceMinutes} minutes`
+          : `It is now time for ${p.nameEn} (${p.timeStr})`;
+        body = "Hayya 'ala-s-Salah. May Allah accept our prayers and righteous deeds.";
       } else {
         title = isAdvance
-          ? `⏳ Prière de ${p.nameFr} dans ${settings.advanceMinutes} minutes`
-          : `🕌 C'est l'heure de la prière de ${p.nameFr} (${p.timeStr})`;
-        body = `Accourez à la prière, accourez au succès. Qu'Allah accepte nos prières.`;
+          ? `Prière de ${p.nameFr} dans ${settings.advanceMinutes} minutes`
+          : `C'est l'heure de la prière de ${p.nameFr} (${p.timeStr})`;
+        body = "Accourez à la prière, accourez au succès. Qu'Allah accepte nos prières.";
       }
 
-      try {
-        new Notification(title, {
-          body,
-          icon: '/favicon.ico',
-          tag: notificationTagKey,
-          silent: false
-        });
-      } catch (err) {
-        console.warn('Failed to fire prayer notification:', err);
-      }
+      void displayLocalNotification(title, body, notificationTagKey, {
+        prayerKey: String(p.key),
+        city: settings.selectedCity,
+      });
     }
   }
 };

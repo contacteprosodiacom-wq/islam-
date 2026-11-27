@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="emeraldInk" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1B4332" />
+      <stop offset="55%" stop-color="#132A1F" />
+      <stop offset="100%" stop-color="#1A1209" />
+    </linearGradient>
+    <linearGradient id="goldLeaf" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F2D785" />
+      <stop offset="50%" stop-color="#C9A84C" />
+      <stop offset="100%" stop-color="#9A7624" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#emeraldInk)" />
+  <rect x="26" y="26" width="460" height="460" rx="86" fill="none" stroke="url(#goldLeaf)" stroke-width="6" opacity="0.65" />
+  <rect x="44" y="44" width="424" height="424" rx="70" fill="none" stroke="url(#goldLeaf)" stroke-width="2" opacity="0.3" />
+  <!-- Geometric eight-point accent ring -->
+  <g transform="translate(256 256)" opacity="0.14" stroke="#E8C97A" stroke-width="2" fill="none">
+    <rect x="-126" y="-126" width="252" height="252" rx="18" />
+    <rect x="-126" y="-126" width="252" height="252" rx="18" transform="rotate(45)" />
+  </g>
+  <!-- Golden Crescent -->
+  <path
+    d="M304 114c-68 0-124 55-124 124s56 124 124 124c22 0 43-6 61-16-26 30-65 49-109 49-80 0-145-65-145-145S176 105 256 105c44 0 83 19 109 49-18-10-39-16-61-16z"
+    fill="url(#goldLeaf)"
+  />
+  <!-- Five-point star -->
+  <polygon
+    points="336,178 349,212 385,215 357,238 366,274 336,254 306,274 315,238 287,215 323,212"
+    fill="url(#goldLeaf)"
+  />
+</svg>

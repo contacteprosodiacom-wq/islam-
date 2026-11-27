@@ -21,12 +21,15 @@ export interface PushServerConfig {
   messagingSenderId: string;
   databaseId: string;
   activeSubscriptions: number;
+  schedulerActive?: boolean;
 }
 
 export interface FcmSyncResult {
   synced: boolean;
   fcmToken: string;
   fcmReady: boolean;
+  swRegistered: boolean;
+  vapidConfigured: boolean;
   serverFcmConfigured: boolean;
   reason?: string;
 }
@@ -108,19 +111,50 @@ export async function fetchPushServerConfig(): Promise<PushServerConfig> {
   }
 }
 
-async function registerMessagingServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+const FCM_SW_SCOPE = '/firebase-cloud-messaging-push-scope';
+
+export async function registerMessagingServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return null;
   }
   try {
     const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
-      scope: '/',
+      scope: FCM_SW_SCOPE,
     });
-    await navigator.serviceWorker.ready;
     return registration;
   } catch (err) {
     console.warn('Service worker registration failed:', err);
     return null;
+  }
+}
+
+export async function getMessagingServiceWorkerStatus(): Promise<{
+  supported: boolean;
+  registered: boolean;
+}> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    return { supported: false, registered: false };
+  }
+  try {
+    const existing = await navigator.serviceWorker.getRegistration(FCM_SW_SCOPE);
+    if (existing && (existing.active || existing.installing || existing.waiting)) {
+      return { supported: true, registered: true };
+    }
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    const matched = registrations.some((reg) => {
+      const scriptUrl =
+        reg.active?.scriptURL ||
+        reg.waiting?.scriptURL ||
+        reg.installing?.scriptURL ||
+        '';
+      return scriptUrl.includes('firebase-messaging-sw.js');
+    });
+    return {
+      supported: true,
+      registered: matched,
+    };
+  } catch {
+    return { supported: true, registered: false };
   }
 }
 
@@ -154,12 +188,9 @@ async function persistSubscriptionToFirestore(
     prayers,
     timezoneOffsetMinutes: Math.max(-840, Math.min(840, Math.round(timezoneOffsetMinutes))),
     platform: 'web',
+    userId: auth.currentUser?.uid ?? null,
     updatedAt: serverTimestamp(),
   };
-
-  if (auth.currentUser?.uid) {
-    updatePayload.userId = auth.currentUser.uid;
-  }
 
   const alreadyCreated =
     typeof window !== 'undefined' && localStorage.getItem(CREATED_FLAG_KEY) === '1';
@@ -201,6 +232,7 @@ export async function syncFirebasePushSubscription(
   const vapidKey = serverCfg.vapidPublicKey || getViteVapidFallback();
 
   let fcmToken = '';
+  let swRegistered = false;
   let reason: string | undefined;
 
   if (settings.enabled) {
@@ -211,6 +243,7 @@ export async function syncFirebasePushSubscription(
     } else {
       const messaging = await getFirebaseMessaging();
       const swReg = await registerMessagingServiceWorker();
+      swRegistered = Boolean(swReg);
 
       if (!messaging) {
         reason = 'fcm_browser_unsupported';
@@ -283,6 +316,8 @@ export async function syncFirebasePushSubscription(
     synced: true,
     fcmToken,
     fcmReady: Boolean(fcmToken),
+    swRegistered,
+    vapidConfigured: Boolean(vapidKey),
     serverFcmConfigured: serverCfg.fcmConfigured,
     reason,
   };
@@ -399,6 +434,8 @@ export async function dispatchRealtimeTestPush(
     if (swReg && typeof swReg.showNotification === 'function') {
       await swReg.showNotification(title, {
         body,
+        icon: '/prayer-push-icon.svg',
+        badge: '/prayer-push-icon.svg',
         tag: 'prayer-test-notification',
         data: { url: '/#prayers' },
       });
@@ -406,6 +443,8 @@ export async function dispatchRealtimeTestPush(
     }
     new Notification(title, {
       body,
+      icon: '/prayer-push-icon.svg',
+      badge: '/prayer-push-icon.svg',
       tag: 'prayer-test-notification',
       silent: false,
     });

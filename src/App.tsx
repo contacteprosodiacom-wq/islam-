@@ -9,15 +9,19 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import PersistentQuranPlayer from './components/PersistentQuranPlayer';
 import IslamicGlossaryDrawer from './components/IslamicGlossaryDrawer';
+import PWAInstallButton from './components/PWAInstallButton';
+import PWAStatusBanner from './components/PWAStatusBanner';
 import { QuranAudioProvider } from './lib/quran-audio-context';
 import {
   checkPrayerNotifications,
+  getNotificationPermission,
   loadNotificationSettings,
   playPrayerChime,
 } from './lib/prayer-notification-service';
 import { testFirestoreConnection } from './lib/firebase';
 import {
   subscribeToForegroundFcmMessages,
+  syncFirebasePushSubscription,
   type ForegroundPrayerNotification,
 } from './lib/firebase-messaging';
 
@@ -106,10 +110,15 @@ export default function App() {
     }
   }, [currentLang]);
 
-  // Boot Firestore health check & foreground Firebase Cloud Messaging listener
+  // Boot Firestore health check, FCM token refresh & foreground Firebase Cloud Messaging listener
   useEffect(() => {
     testFirestoreConnection();
     let dismissTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const initialSettings = loadNotificationSettings();
+    if (initialSettings.enabled && getNotificationPermission() === 'granted') {
+      void syncFirebasePushSubscription(initialSettings, currentLang);
+    }
 
     const unsubscribe = subscribeToForegroundFcmMessages((msg) => {
       const settings = loadNotificationSettings();
@@ -127,6 +136,7 @@ export default function App() {
       unsubscribe();
       if (dismissTimer) clearTimeout(dismissTimer);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Periodic local check for prayer notifications when app is open
@@ -216,6 +226,8 @@ export default function App() {
           <Ebooks
             lang={currentLang}
             resumeOrderId={navParams?.saspay_order || null}
+            preselectedBookId={navParams?.bookId || null}
+            onNavigate={handleNavigate}
           />
         );
       case 'blog':
@@ -226,7 +238,13 @@ export default function App() {
           />
         );
       case 'videos':
-        return <Videos lang={currentLang} />;
+        return (
+          <Videos
+            lang={currentLang}
+            preselectedVideoId={navParams?.videoId || null}
+            onNavigate={handleNavigate}
+          />
+        );
       case 'quiz':
         return (
           <Quiz
@@ -299,6 +317,10 @@ export default function App() {
 
         {/* Global interactive Islamic Glossary side panel */}
         <IslamicGlossaryDrawer lang={currentLang} />
+
+        {/* PWA Install Banner & Service Worker Update / Offline Status */}
+        <PWAInstallButton lang={currentLang} variant="banner" />
+        <PWAStatusBanner lang={currentLang} />
 
         {/* Real-time Firebase Messaging Foreground Prayer Alert */}
         <AnimatePresence>

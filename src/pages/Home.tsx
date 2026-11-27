@@ -8,6 +8,7 @@ import HijriCalendarWidget from '../components/HijriCalendarWidget';
 import IslamicGlossarySearch from '../components/IslamicGlossarySearch';
 import ContinueReadingSection from '../components/ContinueReadingSection';
 import DailySpiritualGoalSection from '../components/DailySpiritualGoalSection';
+import SpiritualJournalSection from '../components/SpiritualJournalSection';
 import ResumeListeningSection from '../components/ResumeListeningSection';
 import { useQuranAudio } from '../lib/quran-audio-context';
 import { all114Surahs } from '../data/all-114-surahs';
@@ -191,6 +192,9 @@ export default function Home({ lang, onNavigate, onSubscribeNewsletter, hasSubsc
 
       {/* SECTION OBJECTIF SPIRITUEL QUOTIDIEN */}
       <DailySpiritualGoalSection lang={lang} onNavigate={onNavigate} />
+
+      {/* SECTION JOURNAL SPIRITUEL QUOTIDIEN */}
+      <SpiritualJournalSection lang={lang} />
 
       {/* SECTION CALENDRIER HIJRI DYNAMIQUE */}
       <HijriCalendarWidget lang={lang} onNavigate={onNavigate} />

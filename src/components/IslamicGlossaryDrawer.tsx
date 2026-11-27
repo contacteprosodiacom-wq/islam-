@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BookMarked, ChevronDown, Search, X } from 'lucide-react';
+import { BookMarked, ChevronDown, Search, Volume2, X } from 'lucide-react';
 import { Language } from '../types';
 import {
-  GlossaryCategory,
-  GlossaryEntry,
-  ISLAMIC_GLOSSARY_ENTRIES,
+  GlossaryCategoryKey,
+  GlossaryTerm,
+  getGlossaryDefinition,
+  getGlossaryTranslation,
+  islamicGlossaryData,
 } from '../data/islamic-glossary';
 
 interface IslamicGlossaryDrawerProps {
   lang: Language;
 }
 
-type CategoryFilter = 'all' | GlossaryCategory;
+type DrawerCategoryFilter = 'all' | 'Ibadah' | 'Quran & Sunnah' | 'Aqidah' | 'Akhlaq' | 'Fiqh';
 
 const UI_COPY: Record<
   Language,
@@ -25,9 +27,11 @@ const UI_COPY: Record<
     closeAria: string;
     searchPlaceholder: string;
     clearSearchAria: string;
-    categories: Record<CategoryFilter, string>;
-    contextLabel: string;
+    categories: Record<DrawerCategoryFilter, string>;
+    referenceLabel: string;
+    rootLabel: string;
     relatedLabel: string;
+    pronounceAria: string;
     emptyTitle: string;
     emptyBody: string;
     resetFilter: string;
@@ -46,12 +50,16 @@ const UI_COPY: Record<
     clearSearchAria: 'Effacer la recherche',
     categories: {
       all: 'Tous',
-      worship: 'Adoration',
-      sources: 'Coran & Sunna',
-      faith: 'Foi',
+      Ibadah: 'Adoration',
+      'Quran & Sunnah': 'Coran & Sunna',
+      Aqidah: 'Foi',
+      Akhlaq: 'Éthique',
+      Fiqh: 'Fiqh',
     },
-    contextLabel: 'En pratique',
+    referenceLabel: 'Référence',
+    rootLabel: 'Racine',
     relatedLabel: 'Voir aussi',
+    pronounceAria: 'Écouter la prononciation arabe',
     emptyTitle: 'Aucun terme trouvé',
     emptyBody: 'Essayez un autre mot-clé ou réinitialisez les filtres.',
     resetFilter: 'Réinitialiser',
@@ -69,12 +77,16 @@ const UI_COPY: Record<
     clearSearchAria: 'Clear search',
     categories: {
       all: 'All',
-      worship: 'Worship',
-      sources: 'Quran & Sunnah',
-      faith: 'Faith',
+      Ibadah: 'Worship',
+      'Quran & Sunnah': 'Quran & Sunnah',
+      Aqidah: 'Creed',
+      Akhlaq: 'Ethics',
+      Fiqh: 'Fiqh',
     },
-    contextLabel: 'In context',
+    referenceLabel: 'Reference',
+    rootLabel: 'Root',
     relatedLabel: 'See also',
+    pronounceAria: 'Listen to Arabic pronunciation',
     emptyTitle: 'No matching terms',
     emptyBody: 'Try another keyword or reset your filters.',
     resetFilter: 'Reset filters',
@@ -92,12 +104,16 @@ const UI_COPY: Record<
     clearSearchAria: 'مسح البحث',
     categories: {
       all: 'الكل',
-      worship: 'العبادات',
-      sources: 'القرآن والسنة',
-      faith: 'العقيدة',
+      Ibadah: 'العبادات',
+      'Quran & Sunnah': 'القرآن والسنة',
+      Aqidah: 'العقيدة',
+      Akhlaq: 'الأخلاق',
+      Fiqh: 'الفقه',
     },
-    contextLabel: 'في السياق',
+    referenceLabel: 'الشاهد',
+    rootLabel: 'الجذر',
     relatedLabel: 'انظر أيضاً',
+    pronounceAria: 'الاستماع للنطق العربي',
     emptyTitle: 'لا توجد نتائج مطابقة',
     emptyBody: 'جرّب كلمة بحث أخرى أو أعد ضبط التصفية.',
     resetFilter: 'إعادة الضبط',
@@ -115,12 +131,21 @@ function normalizeSearchText(value: string): string {
     .trim();
 }
 
+function getCategoryLabel(term: GlossaryTerm, lang: Language): string {
+  if (lang === 'ar') return term.categoryAr;
+  if (lang === 'en') return term.categoryEn;
+  return term.categoryFr;
+}
+
 export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerProps) {
-  // Local state managing side-panel visibility and interactive filtering
+  // Local state managing side-panel open/close and interactive filtering
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeCategory, setActiveCategory] = useState<CategoryFilter>('all');
-  const [expandedId, setExpandedId] = useState<string | null>(ISLAMIC_GLOSSARY_ENTRIES[0]?.id ?? null);
+  const [activeCategory, setActiveCategory] = useState<DrawerCategoryFilter>('all');
+  const [expandedId, setExpandedId] = useState<string | null>(
+    islamicGlossaryData[0]?.id ?? null
+  );
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
 
   const triggerBtnRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -130,8 +155,8 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
   const copy = UI_COPY[lang];
 
   const entryLookup = useMemo(() => {
-    const map = new Map<string, GlossaryEntry>();
-    for (const entry of ISLAMIC_GLOSSARY_ENTRIES) {
+    const map = new Map<string, GlossaryTerm>();
+    for (const entry of islamicGlossaryData) {
       map.set(entry.id, entry);
     }
     return map;
@@ -139,26 +164,38 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
 
   const filteredEntries = useMemo(() => {
     const normalizedQuery = normalizeSearchText(searchQuery);
-    return ISLAMIC_GLOSSARY_ENTRIES.filter((entry) => {
-      if (activeCategory !== 'all' && entry.category !== activeCategory) {
-        return false;
-      }
-      if (!normalizedQuery) return true;
+    return islamicGlossaryData
+      .filter((entry) => {
+        if (activeCategory !== 'all') {
+          const matchesCategory =
+            entry.category === (activeCategory as GlossaryCategoryKey) ||
+            (activeCategory === 'Akhlaq' && entry.category === 'Concept');
+          if (!matchesCategory) return false;
+        }
+        if (!normalizedQuery) return true;
 
-      const haystack = normalizeSearchText(
-        [
-          entry.term.fr,
-          entry.term.en,
-          entry.term.ar,
-          entry.arabic,
-          entry.transliteration,
-          entry.shortDef[lang],
-          entry.explanation[lang],
-        ].join(' ')
+        const haystack = normalizeSearchText(
+          [
+            entry.termAr,
+            entry.transliteration,
+            entry.translationFr,
+            entry.translationEn,
+            entry.translationAr,
+            entry.definitionFr,
+            entry.definitionEn,
+            entry.definitionAr,
+            ...(entry.aliases ?? []),
+            ...entry.tags,
+          ].join(' ')
+        );
+        return haystack.includes(normalizedQuery);
+      })
+      .sort((a, b) =>
+        isAr
+          ? a.termAr.localeCompare(b.termAr, 'ar')
+          : a.transliteration.localeCompare(b.transliteration, lang)
       );
-      return haystack.includes(normalizedQuery);
-    }).sort((a, b) => a.term[lang].localeCompare(b.term[lang], lang));
-  }, [activeCategory, searchQuery, lang]);
+  }, [activeCategory, searchQuery, isAr, lang]);
 
   // Body scroll lock, Escape dismissal, and focus handoff
   useEffect(() => {
@@ -184,12 +221,31 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
       window.clearTimeout(focusTimer);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
     };
   }, [isOpen]);
 
   const handleClose = () => {
     setIsOpen(false);
     window.setTimeout(() => triggerBtnRef.current?.focus(), 20);
+  };
+
+  const handleSpeak = (term: GlossaryTerm) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(term.termAr);
+      utterance.lang = 'ar-SA';
+      utterance.rate = 0.85;
+      setSpeakingId(term.id);
+      utterance.onend = () => setSpeakingId(null);
+      utterance.onerror = () => setSpeakingId(null);
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setSpeakingId(null);
+    }
   };
 
   const handleJumpToTerm = (targetId: string) => {
@@ -217,7 +273,14 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
     setActiveCategory('all');
   };
 
-  const categoryTabs: CategoryFilter[] = ['all', 'worship', 'sources', 'faith'];
+  const categoryTabs: DrawerCategoryFilter[] = [
+    'all',
+    'Ibadah',
+    'Quran & Sunnah',
+    'Aqidah',
+    'Akhlaq',
+    'Fiqh',
+  ];
 
   return (
     <>
@@ -276,7 +339,7 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
               <div className="bg-ink text-white px-5 py-5 border-b border-gold-main/20 flex items-start justify-between gap-4 shrink-0">
                 <div className="space-y-1 min-w-0">
                   <p className="text-[11px] font-mono tabular-nums uppercase tracking-[0.14em] text-gold-light/85">
-                    {copy.kicker} · {ISLAMIC_GLOSSARY_ENTRIES.length}
+                    {copy.kicker} · {islamicGlossaryData.length}
                   </p>
                   <h2
                     id="glossary-drawer-title"
@@ -302,7 +365,6 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
 
               {/* SEARCH & INTERACTIVE CATEGORY CONTROLS */}
               <div className="bg-[#FAF7F0] border-b border-[#E6DFD0] px-5 py-3.5 space-y-3 shrink-0">
-                {/* Search input */}
                 <div className="relative">
                   <Search
                     className={`w-4 h-4 text-text-sec absolute top-1/2 -translate-y-1/2 pointer-events-none ${
@@ -333,11 +395,10 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
                   )}
                 </div>
 
-                {/* Segmented category filter buttons */}
                 <div
                   role="tablist"
                   aria-label={copy.kicker}
-                  className="grid grid-cols-4 gap-1 p-1 bg-[#EFE9DC] rounded-xl"
+                  className="flex flex-wrap gap-1 p-1 bg-[#EFE9DC] rounded-xl"
                 >
                   {categoryTabs.map((cat) => {
                     const isActive = activeCategory === cat;
@@ -348,7 +409,7 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
                         role="tab"
                         aria-selected={isActive}
                         onClick={() => setActiveCategory(cat)}
-                        className={`min-h-[36px] px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors truncate cursor-pointer ${
+                        className={`min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           isActive
                             ? 'bg-white text-ink shadow-xs'
                             : 'text-text-sec hover:text-ink'
@@ -383,9 +444,11 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
                   <ul className="divide-y divide-[#E6DFD0]">
                     {filteredEntries.map((entry) => {
                       const isExpanded = expandedId === entry.id;
-                      const relatedEntries = entry.relatedIds
+                      const relatedEntries = (entry.relatedIds ?? [])
                         .map((id) => entryLookup.get(id))
-                        .filter((item): item is GlossaryEntry => Boolean(item));
+                        .filter((item): item is GlossaryTerm => Boolean(item));
+                      const translation = getGlossaryTranslation(entry, lang);
+                      const definition = getGlossaryDefinition(entry, lang);
 
                       return (
                         <li
@@ -409,26 +472,35 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
                               <div className="min-w-0 flex-1 space-y-1">
                                 <div className="flex items-baseline justify-between gap-3">
                                   <span className="text-sm sm:text-base font-serif font-bold text-ink leading-snug">
-                                    {entry.term[lang]}
+                                    {isAr ? entry.termAr : entry.transliteration}
                                   </span>
                                   {!isAr && (
                                     <span
                                       dir="rtl"
                                       className="font-amiri text-lg text-gold-dark shrink-0 leading-none"
                                     >
-                                      {entry.arabic}
+                                      {entry.termAr}
                                     </span>
                                   )}
                                 </div>
 
                                 <div className="flex items-center flex-wrap gap-x-1.5 text-[11px] text-text-sec">
-                                  <span className="font-mono">{entry.transliteration}</span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>{copy.categories[entry.category]}</span>
+                                  <span>{getCategoryLabel(entry, lang)}</span>
+                                  {entry.rootAr && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span>
+                                        {copy.rootLabel}{' '}
+                                        <span className="font-amiri text-ink" dir="rtl">
+                                          {entry.rootAr}
+                                        </span>
+                                      </span>
+                                    </>
+                                  )}
                                 </div>
 
                                 <p className="text-xs text-text-sec leading-relaxed pt-0.5">
-                                  {entry.shortDef[lang]}
+                                  {translation}
                                 </p>
                               </div>
 
@@ -449,18 +521,55 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
                                 transition={{ duration: 0.15 }}
                                 className="px-5 pb-5 pt-1 space-y-3.5"
                               >
-                                <p className="text-sm text-ink leading-relaxed">
-                                  {entry.explanation[lang]}
-                                </p>
-
-                                <div className="rounded-xl bg-[#FAF7F0] border border-[#E6DFD0] px-3.5 py-2.5 space-y-0.5">
-                                  <p className="text-[11px] font-semibold text-emerald-main">
-                                    {copy.contextLabel}
+                                <div className="flex items-start justify-between gap-3">
+                                  <p className="text-sm text-ink leading-relaxed flex-1">
+                                    {definition}
                                   </p>
-                                  <p className="text-xs text-text-sec leading-relaxed">
-                                    {entry.context[lang]}
-                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSpeak(entry)}
+                                    aria-label={copy.pronounceAria}
+                                    title={copy.pronounceAria}
+                                    className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                                      speakingId === entry.id
+                                        ? 'bg-emerald-main text-white border-emerald-main'
+                                        : 'bg-white border-[#E6DFD0] text-text-sec hover:text-emerald-main hover:border-emerald-main/50'
+                                    }`}
+                                  >
+                                    <Volume2 className="w-4 h-4" />
+                                  </button>
                                 </div>
+
+                                {entry.referenceQuoteAr && (
+                                  <div className="rounded-xl bg-[#FAF7F0] border border-[#E6DFD0] px-3.5 py-2.5 space-y-1">
+                                    <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-main font-semibold">
+                                      <span>{copy.referenceLabel}</span>
+                                      {entry.referenceSource && (
+                                        <span className="font-mono text-text-sec font-normal">
+                                          {entry.referenceSource}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p
+                                      dir="rtl"
+                                      className="font-amiri text-base text-ink leading-relaxed text-right"
+                                    >
+                                      « {entry.referenceQuoteAr} »
+                                    </p>
+                                    {!isAr &&
+                                      (lang === 'en'
+                                        ? entry.referenceQuoteEn
+                                        : entry.referenceQuoteFr) && (
+                                        <p className="text-xs text-text-sec italic leading-relaxed">
+                                          «{' '}
+                                          {lang === 'en'
+                                            ? entry.referenceQuoteEn
+                                            : entry.referenceQuoteFr}{' '}
+                                          »
+                                        </p>
+                                      )}
+                                  </div>
+                                )}
 
                                 {relatedEntries.length > 0 && (
                                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-0.5 text-xs">
@@ -474,7 +583,7 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
                                         onClick={() => handleJumpToTerm(rel.id)}
                                         className="px-2 py-1 rounded-md border border-[#E6DFD0] bg-white hover:border-emerald-main text-emerald-main font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                                       >
-                                        {rel.term[lang]}
+                                        {isAr ? rel.termAr : rel.transliteration}
                                       </button>
                                     ))}
                                   </div>
@@ -492,7 +601,7 @@ export default function IslamicGlossaryDrawer({ lang }: IslamicGlossaryDrawerPro
               {/* QUIET FOOTER */}
               <div className="px-5 py-3 bg-[#FAF7F0] border-t border-[#E6DFD0] flex items-center justify-between gap-3 text-xs text-text-sec shrink-0">
                 <span className="font-mono tabular-nums">
-                  {copy.countLabel(filteredEntries.length, ISLAMIC_GLOSSARY_ENTRIES.length)}
+                  {copy.countLabel(filteredEntries.length, islamicGlossaryData.length)}
                 </span>
                 <span className="font-mono text-[11px]">{copy.escHint}</span>
               </div>
